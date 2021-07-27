@@ -664,7 +664,8 @@ bool hasPiezo = false;
 //Piezo offset calibration sense
 static float piezoXoffset = 0;
 static float piezoYoffset = 0;
-static float piezoZoffset = 0;
+static float piezoZ0offset = 0;
+static float piezoZ1offset = 0;
 
 //Mesh Matrix 
 uint8_t meshPointsX = 4;
@@ -6319,7 +6320,7 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
     #if defined(BCN3D_MOD)
     if (parser.boolval('S', true)) {
       if (!isnan(measured_z)) {       
-        hotend_offset[Z_AXIS][active_extruder] =  -measured_z + piezoZoffset;
+        hotend_offset[Z_AXIS][active_extruder] =  -measured_z + piezoZ1offset;
         if (hotend_offset[Z_AXIS][active_extruder] < -2 || hotend_offset[Z_AXIS][active_extruder] > 2) {
           SERIAL_ERRORLNPGM("ZCalibration: offsetTooBig");
           zFailed = true;
@@ -13471,10 +13472,13 @@ inline void gcode_M226() {
 	* M293: Set piezo Z sense offset
 	*/
    inline void gcode_M293() {
-	   const float offset = parser.floatval('S');
-     piezoZoffset = offset;
+	   const float offset0 = parser.floatval('S');
+     const float offset1 = parser.floatval('P');
+     piezoZ0offset = offset0;
+     piezoZ1offset = offset1;
 	   SERIAL_ECHO_START();
-	   SERIAL_ECHOLNPAIR("Z piezo offset sense updated: ", offset);
+	   SERIAL_ECHOLNPAIR("Z0 piezo offset sense updated: ", offset0);
+     SERIAL_ECHOLNPAIR("Z1 piezo offset sense updated: ", offset1);
    }
 
      /*
