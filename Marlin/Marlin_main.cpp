@@ -13479,6 +13479,7 @@ inline void gcode_M226() {
      zprobe_zoffset = offset0;
 	   SERIAL_ECHO_START();
 	   SERIAL_ECHOLNPAIR("Z0 piezo offset sense updated: ", offset0);
+     SERIAL_ECHO_START();
      SERIAL_ECHOLNPAIR("Z1 piezo offset sense updated: ", offset1);
    }
 
