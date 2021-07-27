@@ -13476,6 +13476,7 @@ inline void gcode_M226() {
      const float offset1 = parser.floatval('P');
      piezoZ0offset = offset0;
      piezoZ1offset = offset1;
+     zprobe_zoffset = offset0;
 	   SERIAL_ECHO_START();
 	   SERIAL_ECHOLNPAIR("Z0 piezo offset sense updated: ", offset0);
      SERIAL_ECHOLNPAIR("Z1 piezo offset sense updated: ", offset1);
@@ -16766,6 +16767,7 @@ void process_parsed_command() {
       #ifdef BCN3D_MOD
         case 291: gcode_M291(); break;                            // M291: Set Piezo Sense Offset X
         case 292: gcode_M292(); break;                            // M292: Set Piezo Sense Offset Y
+        case 293: gcode_M293(); break;                            // M293: Set Piezo Sense Offset Z
         case 295: gcode_M295(); break;                            // M295: Set Mesh Dim
       #endif
 
