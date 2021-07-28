@@ -6320,7 +6320,7 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
     #if defined(BCN3D_MOD)
     if (parser.boolval('S', true)) {
       if (!isnan(measured_z)) {       
-        hotend_offset[Z_AXIS][active_extruder] =  -measured_z + piezoZ1offset;
+        hotend_offset[Z_AXIS][active_extruder] =  -measured_z - piezoZ0offset + piezoZ1offset;
         if (hotend_offset[Z_AXIS][active_extruder] < -2 || hotend_offset[Z_AXIS][active_extruder] > 2) {
           SERIAL_ERRORLNPGM("ZCalibration: offsetTooBig");
           zFailed = true;
@@ -9457,8 +9457,8 @@ inline void gcode_G37() { //BCN3D G37 pattern
       hotend_offset[Y_AXIS][1] += yOffset + piezoYoffset;
       SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
       SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
-      if (xOffset < -2 || xOffset > 2) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
-      if (yOffset < -2 || yOffset > 2) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+      if (xOffset < -5 || xOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+      if (yOffset < -5 || yOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
     } 
     G40_raisingBedSafely = false; 
 
@@ -13477,6 +13477,7 @@ inline void gcode_M226() {
      piezoZ0offset = offset0;
      piezoZ1offset = offset1;
      zprobe_zoffset = offset0;
+     hotend_offset[Z_AXIS][1] += - piezoZ0offset + piezoZ1offset;
 	   SERIAL_ECHO_START();
 	   SERIAL_ECHOLNPAIR("Z0 piezo offset sense updated: ", offset0);
      SERIAL_ECHO_START();
