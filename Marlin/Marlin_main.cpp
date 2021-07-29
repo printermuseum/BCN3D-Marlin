@@ -6321,7 +6321,7 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
     #if defined(BCN3D_MOD)
     if (parser.boolval('S', true)) {
       if (!isnan(measured_z)) {       
-        hotend_offset[Z_AXIS][active_extruder] =  -measured_z + piezoZ0offset - piezoZ1offset;
+        hotend_offset[Z_AXIS][active_extruder] =  -measured_z - piezoZ1offset;
         if (hotend_offset[Z_AXIS][active_extruder] < -2 || hotend_offset[Z_AXIS][active_extruder] > 2) {
           SERIAL_ERRORLNPGM("ZCalibration: offsetTooBig");
           zFailed = true;
