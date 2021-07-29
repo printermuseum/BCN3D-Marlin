@@ -5297,7 +5297,7 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
         }
 
         if (parser.seenval('Z'))
-          *((mbl->z_values + px) + py) = parser.value_linear_units();
+          *(mbl->z_values + px*meshPointsX+py) = parser.value_linear_units();
         else {
           SERIAL_CHAR('Z'); echo_not_entered();
           return;
@@ -14206,7 +14206,7 @@ void quickstop_stepper() {
             float lo_val = 100, hi_val = -100;
             for (uint8_t x = GRID_MAX_POINTS_X; x--;)
               for (uint8_t y = GRID_MAX_POINTS_Y; y--;) {
-                const float z = *((mbl->z_values+x)+y);
+                const float z = *(mbl->z_values+x*meshPointsX+y);
                 NOMORE(lo_val, z);
                 NOLESS(hi_val, z);
               }
@@ -14221,7 +14221,7 @@ void quickstop_stepper() {
             // Subtract the mean from all values
             for (uint8_t x = GRID_MAX_POINTS_X; x--;)
               for (uint8_t y = GRID_MAX_POINTS_Y; y--;)
-                *((mbl->z_values+x)+y) -= zmean;
+                *(mbl->z_values+x*meshPointsX+y) -= zmean;
             #if ENABLED(ABL_BILINEAR_SUBDIVISION)
               bed_level_virt_interpolate();
             #endif
@@ -14310,7 +14310,7 @@ void quickstop_stepper() {
       SERIAL_ERRORLNPGM(MSG_ERR_MESH_XY);
     }
     else
-      mbl->set_z(ix, iy, parser.value_linear_units() + (hasQ ? *((mbl->z_values+ix)+iy) : 0));
+      mbl->set_z(ix, iy, parser.value_linear_units() + (hasQ ? *(mbl->z_values+ix*meshPointsX+iy) : 0));
   }
 
 #elif ENABLED(AUTO_BED_LEVELING_BILINEAR)
