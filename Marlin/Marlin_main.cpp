@@ -372,7 +372,8 @@
        G40_endstop_hit = false,
        G40_raisingBedSafely = false,
        G40_raisingBedFailed = false,
-       G40_doHomeZ = false;
+       G293_move = false,
+       G293_endstop_hit = false;
 #endif
 
 #if ENABLED(AUTO_BED_LEVELING_UBL)
@@ -663,6 +664,8 @@ bool hasPiezo = false;
 //Piezo offset calibration sense
 static float piezoXoffset = 0;
 static float piezoYoffset = 0;
+static float piezoZ0offset = 0;
+static float piezoZ1offset = 0;
 
 //Mesh Matrix 
 uint8_t meshPointsX = 4;
@@ -6285,7 +6288,6 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
    */
   inline void gcode_G30() {
     
-
     #if defined(BCN3D_MOD)
      
     const float xpos = parser.linearval('X', current_position[X_AXIS]),
@@ -6298,7 +6300,7 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
     if (!position_is_reachable_by_probe(xpos, ypos)) return;
     #endif
 
-
+    bool zFailed = false;
 
     // Disable leveling so the planner won't mess with us
     #if HAS_LEVELING
@@ -6319,7 +6321,11 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
     #if defined(BCN3D_MOD)
     if (parser.boolval('S', true)) {
       if (!isnan(measured_z)) {       
-        hotend_offset[Z_AXIS][active_extruder] =  -measured_z;
+        hotend_offset[Z_AXIS][active_extruder] =  -measured_z + piezoZ0offset - piezoZ1offset;
+        if (hotend_offset[Z_AXIS][active_extruder] < -2 || hotend_offset[Z_AXIS][active_extruder] > 2) {
+          SERIAL_ERRORLNPGM("ZCalibration: offsetTooBig");
+          zFailed = true;
+        }    
         SERIAL_PROTOCOLLNPAIR_F("T1 offset Z: ", hotend_offset[Z_AXIS][active_extruder]);
       }
     }
@@ -6331,6 +6337,9 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
       if (raise_after == PROBE_PT_STOW) move_z_after_probing();
     #endif
     report_current_position();
+
+    if (!zFailed) SERIAL_ECHOLN("ZCalibration: noError"); 
+
   }
 
   #if ENABLED(Z_PROBE_SLED)
@@ -8844,7 +8853,6 @@ inline void gcode_G292(){//BCN3D Mesh Bed leveling piezo
 
 inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
 
-
 	SYNC_PLAN_POSITION_KINEMATIC();
 
   const float start_x = x_probe_left_extr[1];
@@ -8886,11 +8894,34 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
 
   for (int x = 0; x < meshPointsX; x++) {
     for (int y = 0; y < meshPointsY; y++) {
-      	setup_for_endstop_or_probe_move();
-        mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 1000);
-        clean_up_after_endstop_or_probe_move();
+      G293_endstop_hit = false;
+      setup_for_endstop_or_probe_move();
+      mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 1000);
+      clean_up_after_endstop_or_probe_move();
 
-        feedrate_mm_s = XY_PROBE_FEEDRATE_MM_S;
+      G293_move = true;
+      mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 1000);
+      G293_move = false;
+
+      clean_up_after_endstop_or_probe_move();
+
+      feedrate_mm_s = XY_PROBE_FEEDRATE_MM_S;
+
+      //Possible errors
+      if (!G293_endstop_hit) {
+        SERIAL_ECHOLN("meshCalibration: missedSignal"); 
+        planner.synchronize();
+	      home_axis_from_code(true, true, false);
+	      tool_change(0);
+        return;
+      }
+      if (mesh_z_points[x][y] < -2 || mesh_z_points[x][y] > 2) {
+        SERIAL_ECHOLN("meshCalibration: offsetTooBig"); 
+	      planner.synchronize();
+	      home_axis_from_code(true, true, false);
+	      tool_change(0);
+        return;
+      }
     }
   }
 
@@ -8910,6 +8941,9 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
     }
   }
 	SERIAL_EOL();
+  
+  SERIAL_ECHOLN("meshCalibration: noError"); 
+
 }
 
 inline void gcode_G294(){//BCN3D Piezo Bed leveling
@@ -9273,7 +9307,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
         set_current_from_steppers_for_axis(ALL_AXES);
         SYNC_PLAN_POSITION_KINEMATIC();
       #endif
-    }
+    } 
 
     endstops.hit_on_purpose();
     endstops.not_homing();
@@ -9284,10 +9318,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
    * X-Y autocalibration
    */
   inline void gcode_G40() {
-    //Go to prove coords.
-
-    if (G40_doHomeZ) home_axis_from_code(false, false, true); //If XY calibration failed cause bed collapsed, bed will be far down and a Z home will be needed
-    G40_doHomeZ = false;
+    //Go to prove coords.    
     
     hotend_offset[X_AXIS][1] = xBedSize > 210 ? 469.5 : 256.6;
     hotend_offset[Y_AXIS][1] = 0;
@@ -9321,8 +9352,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
       planner.synchronize();
       G40_raisingBedSafely = false; 
       G40_raisingBedFailed = false;
-      G40_doHomeZ = true;
-      SERIAL_ERRORLNPGM("XY Calibration failed because bed collapsed"); 
+      SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed"); 
       return;
     }
 
@@ -9345,7 +9375,6 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
         /*Bed safety movement*/
         safe_delay(1000);
-        SERIAL_ERRORLNPGM("rising bed");
         endstops.enable(true);
         G40_raisingBedSafely = true;
 
@@ -9361,8 +9390,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
           planner.synchronize();
           G40_raisingBedSafely = false; 
           G40_raisingBedFailed = false; 
-          G40_doHomeZ = true;
-          SERIAL_ERRORLNPGM("XY Calibration failed because bed collapsed"); 
+          SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed"); 
           return;
         }
 
@@ -9401,6 +9429,13 @@ inline void gcode_G37() { //BCN3D G37 pattern
       // If G40 fails throw an error
       if (!G40_run_probe(xPos, yPos)) {
         success = false;
+        endstops.enable(false);
+        current_position[Z_AXIS] = 38;
+        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+        planner.synchronize();
+        SERIAL_ERROR_START();
+        SERIAL_ERRORLNPGM("XYCalibration: missedSignal");
+        return;
       } else {
         points[i] = current_position[currentAxis];
       }
@@ -9423,32 +9458,32 @@ inline void gcode_G37() { //BCN3D G37 pattern
       hotend_offset[Y_AXIS][1] += yOffset + piezoYoffset;
       SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
       SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
-      SERIAL_ECHOLN("XY autocalibration finished");
-      
-    } else {
-      SERIAL_ERROR_START();
-      SERIAL_ERRORLNPGM("Failed XY autocalibration");
-    }
+      if (xOffset < -5 || xOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+      if (yOffset < -5 || yOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+    } 
     G40_raisingBedSafely = false; 
 
     //If XY succeeded, give some space between extruder and bed 
     current_position[Z_AXIS] = 10;
     planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
     planner.synchronize();
+
+    SERIAL_ECHOLN("XYCalibration: noError"); 
+
   }
 
 
 //As G40 but three iteration loop to fine tune piezo sensor offsets
 
 inline void gcode_G41() {
-    //Go to prove coords.
-    #ifdef BCN3D_PRINT_SIMULATION
-    hotend_offset[X_AXIS][1] = 470 + piezoXoffset;
-    hotend_offset[Y_AXIS][1] = 0.5 + piezoYoffset;
-    SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
-    SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
-    SERIAL_ECHOLN("XY autocalibration finished");
-    #else
+  //Go to prove coords.
+  #ifdef BCN3D_PRINT_SIMULATION
+  hotend_offset[X_AXIS][1] = 470 + piezoXoffset;
+  hotend_offset[Y_AXIS][1] = 0.5 + piezoYoffset;
+  SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
+  SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
+  SERIAL_ECHOLN("XY autocalibration finished");
+  #else
 
   double xOffset[3] = {0};
   double yOffset[3] = {0};
@@ -9484,8 +9519,6 @@ inline void gcode_G41() {
       planner.synchronize();
     }
 
-    
-    
     /*Bed safety movement*/
     safe_delay(1000);
     endstops.enable(true);
@@ -9503,7 +9536,7 @@ inline void gcode_G41() {
       planner.synchronize();
       G40_raisingBedSafely = false; 
       G40_raisingBedFailed = false;
-      SERIAL_ERRORLNPGM("XY Calibration failed because bed collapsed"); 
+      SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed"); 
       return;
     }
 
@@ -9511,7 +9544,6 @@ inline void gcode_G41() {
     G40_raisingBedSafely = false;
 
     /*Bed safety movement finish*/
-
 
     for (uint8_t i = 0; i < 8; i++) {
     
@@ -9527,7 +9559,6 @@ inline void gcode_G41() {
 
         /*Bed safety movement*/
         safe_delay(1000);
-        SERIAL_ERRORLNPGM("rising bed");
         endstops.enable(true);
         G40_raisingBedSafely = true;
 
@@ -9543,8 +9574,7 @@ inline void gcode_G41() {
           planner.synchronize();
           G40_raisingBedSafely = false; 
           G40_raisingBedFailed = false; 
-          G40_doHomeZ = true;
-          SERIAL_ERRORLNPGM("XY Calibration failed because bed collapsed"); 
+          SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed"); 
           return;
         }
 
@@ -9582,7 +9612,7 @@ inline void gcode_G41() {
 
       // If G40 fails throw an error
       if (!G40_run_probe(xPos, yPos)) {
-        SERIAL_ERRORLNPGM("Failed XY loop piezo signal missed");
+        SERIAL_ERRORLNPGM("XYCalibration: missedSignal");
         current_position[Z_AXIS] = 10;
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
         planner.synchronize();
@@ -9607,7 +9637,6 @@ inline void gcode_G41() {
       
     G40_raisingBedSafely = false; 
     
-
   }
 
   double xMeanOffset = 0;
@@ -9618,7 +9647,7 @@ inline void gcode_G41() {
     yMeanOffset += yOffset[i];
     for (uint8_t j = 0; j < 3; j++) {
       if (abs(xOffset[i] - xOffset[j]) > 0.2 || abs(yOffset[i] - yOffset[j]) > 0.2) {
-        SERIAL_ERRORLNPGM("Failed XY loop offset too big");
+        SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
         current_position[Z_AXIS] = 10;
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
         planner.synchronize();
@@ -9643,6 +9672,9 @@ inline void gcode_G41() {
   current_position[Z_AXIS] = 10;
   planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
   planner.synchronize();
+
+  SERIAL_ECHOLN("XYCalibration: noError"); 
+
   #endif
 }
 
@@ -13179,7 +13211,7 @@ inline void gcode_M226() {
 	*/
    inline void gcode_M279() {
 	   if (parser.seen('P')) {
-        hasPiezo = parser.boolval('P');
+        hasPiezo = false;//parser.boolval('P');
         SERIAL_ECHOLNPAIR("Machine has piezo: ", hasPiezo);
      }
    }
@@ -13428,13 +13460,28 @@ inline void gcode_M226() {
    }
 
       /*
-	* M291: Set piezo Y sense offset
+	* M292: Set piezo Y sense offset
 	*/
    inline void gcode_M292() {
 	   const float offset = parser.floatval('S');
      piezoYoffset = offset;
 	   SERIAL_ECHO_START();
 	   SERIAL_ECHOLNPAIR("Y piezo offset sense updated: ", offset);
+   }
+
+  /*
+	* M293: Set piezo Z sense offset
+	*/
+   inline void gcode_M293() {
+	   const float offset0 = parser.floatval('S');
+     const float offset1 = parser.floatval('P');
+     piezoZ0offset = offset0;
+     piezoZ1offset = offset1;
+     zprobe_zoffset = offset0;
+	   SERIAL_ECHO_START();
+	   SERIAL_ECHOLNPAIR("Z0 piezo offset sense updated: ", offset0);
+     SERIAL_ECHO_START();
+     SERIAL_ECHOLNPAIR("Z1 piezo offset sense updated: ", offset1);
    }
 
      /*
@@ -16722,6 +16769,7 @@ void process_parsed_command() {
       #ifdef BCN3D_MOD
         case 291: gcode_M291(); break;                            // M291: Set Piezo Sense Offset X
         case 292: gcode_M292(); break;                            // M292: Set Piezo Sense Offset Y
+        case 293: gcode_M293(); break;                            // M293: Set Piezo Sense Offset Z
         case 295: gcode_M295(); break;                            // M295: Set Mesh Dim
       #endif
 
