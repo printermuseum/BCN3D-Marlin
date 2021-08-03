@@ -8898,7 +8898,7 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
       G293_move = true;
       G293_endstop_hit = false;
       setup_for_endstop_or_probe_move();
-      mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 1000);
+      mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 1500);
       G293_move = false;
       clean_up_after_endstop_or_probe_move();
 
@@ -13487,8 +13487,8 @@ inline void gcode_M226() {
 	* M295: Set mesh dim
 	*/
    inline void gcode_M295() {
-	   meshPointsX = 5;//parser.intval('X');
-     meshPointsY = 5;//parser.intval('Y');
+	   meshPointsX = parser.intval('X');
+     meshPointsY = parser.intval('Y');
      if (meshPointsX >= 3 && meshPointsY >= 3) {
        delete mbl;
        mbl = new mesh_bed_leveling();

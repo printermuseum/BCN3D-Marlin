@@ -721,7 +721,7 @@ void Endstops::update() {
         #else
           #if ENABLED(Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN)
 			#if defined(BCN3D_MOD) && HAS_Z2_MIN
-			if (z_probe_enabled) PROCESS_DUAL_ENDSTOP(Z, Z2, MIN);
+			if (z_probe_enabled) PROCESS_ENDSTOP(Z, MIN);//PROCESS_DUAL_ENDSTOP(Z, Z2, MIN);
 			#else
 			if (z_probe_enabled) PROCESS_ENDSTOP(Z, MIN);
 			#endif
