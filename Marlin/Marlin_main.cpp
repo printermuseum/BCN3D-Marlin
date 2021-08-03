@@ -9332,7 +9332,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
     
     
     /*Bed safety movement*/
-    safe_delay(1000);
+    safe_delay(1500);
     endstops.enable(true);
     G40_raisingBedSafely = true;
 
@@ -9370,7 +9370,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
         planner.synchronize();
 
         /*Bed safety movement*/
-        safe_delay(1000);
+        safe_delay(1500);
         endstops.enable(true);
         G40_raisingBedSafely = true;
 
