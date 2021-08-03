@@ -13487,8 +13487,8 @@ inline void gcode_M226() {
 	* M295: Set mesh dim
 	*/
    inline void gcode_M295() {
-	   meshPointsX = parser.intval('X');
-     meshPointsY = parser.intval('Y');
+	   meshPointsX = 5;//parser.intval('X');
+     meshPointsY = 5;//parser.intval('Y');
      if (meshPointsX >= 3 && meshPointsY >= 3) {
        delete mbl;
        mbl = new mesh_bed_leveling();
