@@ -9516,7 +9516,7 @@ inline void gcode_G41() {
     }
 
     /*Bed safety movement*/
-    safe_delay(1000);
+    safe_delay(1500);
     endstops.enable(true);
     G40_raisingBedSafely = true;
 
@@ -9554,7 +9554,7 @@ inline void gcode_G41() {
         planner.synchronize();
 
         /*Bed safety movement*/
-        safe_delay(1000);
+        safe_delay(1500);
         endstops.enable(true);
         G40_raisingBedSafely = true;
 
