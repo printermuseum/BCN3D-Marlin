@@ -372,6 +372,7 @@
        G40_endstop_hit = false,
        G40_raisingBedSafely = false,
        G40_raisingBedFailed = false,
+       G40_moveL = true,
        G293_move = false,
        G293_endstop_hit = false;
 #endif
@@ -9319,6 +9320,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
     hotend_offset[X_AXIS][1] = xBedSize > 210 ? 469.5 : 256.6;
     hotend_offset[Y_AXIS][1] = 0;
     bool success = true;
+    G40_moveL = true;
     double points[8] = {0};
     float xPos = parser.floatval('X');
     float yPos = parser.floatval('Y');
@@ -9364,6 +9366,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
         planner.synchronize();
         tool_change(active_extruder == 0 ? 1 : 0);
+        G40_moveL = false;
         current_position[X_AXIS] = xPos;
         current_position[Y_AXIS] = yPos;
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);

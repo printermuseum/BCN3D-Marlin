@@ -219,6 +219,7 @@ extern float ySecondProbeOffset;
               G40_endstop_hit, // flag from the interrupt handler to indicate if the endstop went active
               G40_raisingBedSafely,
               G40_raisingBedFailed,
+              G40_moveL,
               G293_move,
               G293_endstop_hit; 
 #endif
