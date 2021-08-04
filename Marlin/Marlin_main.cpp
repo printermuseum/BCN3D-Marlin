@@ -9503,6 +9503,7 @@ inline void gcode_G41() {
     AxisEnum currentAxis = X_AXIS;
 
     if (j != 0) {
+      G40_moveL = true;
       current_position[Z_AXIS] = 5;
       planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
       planner.synchronize();
@@ -9590,7 +9591,6 @@ inline void gcode_G41() {
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
         planner.synchronize();
       } else {
-
         current_position[X_AXIS] = xPos;
         current_position[Y_AXIS] = yPos;
         current_position[Z_AXIS] = -1;
