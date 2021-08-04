@@ -9484,6 +9484,7 @@ inline void gcode_G41() {
   SERIAL_ECHOLN("XY autocalibration finished");
   #else
 
+  G40_moveL = true;
   double xOffset[3] = {0};
   double yOffset[3] = {0};
   float xPos = parser.floatval('X');
@@ -9551,6 +9552,7 @@ inline void gcode_G41() {
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
         planner.synchronize();
         tool_change(active_extruder == 0 ? 1 : 0);
+        G40_moveL = false;
         current_position[X_AXIS] = xPos;
         current_position[Y_AXIS] = yPos;
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
