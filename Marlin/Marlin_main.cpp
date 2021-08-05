@@ -8885,15 +8885,13 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
 
   for (int x = 0; x < 3; x++) {
     for (int y = 0; y < 3; y++) {
-      	setup_for_endstop_or_probe_move();
-        mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 1000);
-        clean_up_after_endstop_or_probe_move();
-
+      
       G293_move = true;
-      mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 1000);
+      setup_for_endstop_or_probe_move();
+      mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 1500);
+      clean_up_after_endstop_or_probe_move();
       G293_move = false;
 
-      clean_up_after_endstop_or_probe_move();
 
       feedrate_mm_s = XY_PROBE_FEEDRATE_MM_S;
 
