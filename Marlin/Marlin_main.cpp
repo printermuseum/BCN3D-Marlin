@@ -13475,7 +13475,6 @@ inline void gcode_M226() {
 	   SERIAL_ECHOLNPAIR("Y piezo offset sense updated: ", offset);
    }
 
-<<<<<<< HEAD
   /*
 	* M293: Set piezo Z sense offset
 	*/
@@ -13493,10 +13492,6 @@ inline void gcode_M226() {
 
      /*
 	* M295: Set mesh dim
-=======
-         /*
-	* M295: Configure mesh dimensions
->>>>>>> parent of ba98faf062... mesh reconfiguration
 	*/
    inline void gcode_M295() {
 
@@ -16775,12 +16770,8 @@ void process_parsed_command() {
       #ifdef BCN3D_MOD
         case 291: gcode_M291(); break;                            // M291: Set Piezo Sense Offset X
         case 292: gcode_M292(); break;                            // M292: Set Piezo Sense Offset Y
-<<<<<<< HEAD
         case 293: gcode_M293(); break;                            // M293: Set Piezo Sense Offset Z
         case 295: gcode_M295(); break;                            // M295: Set Mesh Dim
-=======
-        case 295: gcode_M295(); break;                            // M295: Configure mesh dimensions
->>>>>>> parent of ba98faf062... mesh reconfiguration
       #endif
 
       #if HAS_BUZZER
