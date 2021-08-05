@@ -122,7 +122,6 @@ public:
     const float z1 = calc_z0(x0, index_to_xpos[cx], *((z_values+cx*meshPointsX)+cy), index_to_xpos[cx + 1], *((z_values+cx*meshPointsX)+cy+1));
     const float z2 = calc_z0(x0, index_to_xpos[cx], *((z_values+(cx+1)*meshPointsX)+cy), index_to_xpos[cx + 1], *((z_values+(cx+1)*meshPointsX)+cy+1));
     const float z0 = calc_z0(y0, index_to_ypos[cy], z1, index_to_ypos[cy + 1], z2);
-    SERIAL_ECHOLNPAIR("Mesh Z debug: ", z0);
 
     return z_offset + z0
       #if ENABLED(ENABLE_LEVELING_FADE_HEIGHT)
