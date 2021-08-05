@@ -8891,15 +8891,19 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
 
 	SERIAL_PROTOCOLPGM("Zvalue after home: ");
 	SERIAL_PROTOCOLLN(current_position[Z_AXIS]);
-  float mesh_z_points[meshPointsX][meshPointsY];
+  float mesh_z_points[3][3];
 
   for (int x = 0; x < meshPointsX; x++) {
     for (int y = 0; y < meshPointsY; y++) {
-      G293_move = true;
       G293_endstop_hit = false;
       setup_for_endstop_or_probe_move();
-      mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 1500);
+      mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 1000);
+      clean_up_after_endstop_or_probe_move();
+
+      G293_move = true;
+      mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 1000);
       G293_move = false;
+
       clean_up_after_endstop_or_probe_move();
 
       feedrate_mm_s = XY_PROBE_FEEDRATE_MM_S;
@@ -13212,7 +13216,7 @@ inline void gcode_M226() {
 	*/
    inline void gcode_M279() {
 	   if (parser.seen('P')) {
-        hasPiezo = parser.boolval('P');
+        hasPiezo = false;//parser.boolval('P');
         SERIAL_ECHOLNPAIR("Machine has piezo: ", hasPiezo);
      }
    }
