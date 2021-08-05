@@ -5194,13 +5194,12 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
 
     switch (state) {
       case MeshReport:
-        mbl->report_mesh();
-        // if (leveling_is_valid()) {
-        //   SERIAL_PROTOCOLLNPAIR("State: ", planner.leveling_active ? MSG_ON : MSG_OFF);
-        //   mbl->report_mesh();
-        // }
-        // else
-        //   SERIAL_PROTOCOLLNPGM("Mesh bed leveling has no data.");
+        if (leveling_is_valid()) {
+          SERIAL_PROTOCOLLNPAIR("State: ", planner.leveling_active ? MSG_ON : MSG_OFF);
+          mbl->report_mesh();
+        }
+        else
+          SERIAL_PROTOCOLLNPGM("Mesh bed leveling has no data.");
         break;
 
       case MeshStart:

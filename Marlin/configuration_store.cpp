@@ -495,13 +495,13 @@ void MarlinSettings::postprocess() {
     // Mesh Bed Leveling
     //
 
-    #if ENABLED(MESH_BED_LEVELING) && !defined(BCN3D_MOD)
-        // Compile time test that sizeof(mbl.z_values) is as expected
-        const uint8_t mesh_num_x = GRID_MAX_POINTS_X, mesh_num_y = GRID_MAX_POINTS_Y;
-        EEPROM_WRITE(mbl->z_offset);
-        EEPROM_WRITE(mesh_num_x);
-        EEPROM_WRITE(mesh_num_y);
-        EEPROM_WRITE(mbl->z_values);
+    #if ENABLED(MESH_BED_LEVELING)
+      // Compile time test that sizeof(mbl.z_values) is as expected
+      const uint8_t mesh_num_x = GRID_MAX_POINTS_X, mesh_num_y = GRID_MAX_POINTS_Y;
+      EEPROM_WRITE(mbl->z_offset);
+      EEPROM_WRITE(mesh_num_x);
+      EEPROM_WRITE(mesh_num_y);
+      EEPROM_WRITE(mbl->z_values);
     #else // For disabled MBL write a default mesh
       dummy = 0;
       const uint8_t mesh_num_x = 3, mesh_num_y = 3;
