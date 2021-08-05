@@ -42,7 +42,7 @@
   float * mesh_bed_leveling::index_to_ypos = new float[meshPointsY]; 
 
   mesh_bed_leveling::mesh_bed_leveling() {
-    z_values = new float*[meshPointsX]; 
+    z_values = new float*[meshPointsX*meshPointsY]; 
 
     for (int i = 0; i < meshPointsX; ++i) {
       z_values[i] = new float[meshPointsY];
@@ -58,9 +58,6 @@
   }
 
   mesh_bed_leveling::~mesh_bed_leveling() {
-    for (int i = 0; i < meshPointsX; ++i) {
-      delete z_values[i];
-    }
     delete (mesh_bed_leveling::z_values);
     delete (mesh_bed_leveling::index_to_xpos);
     delete (mesh_bed_leveling::index_to_ypos);
