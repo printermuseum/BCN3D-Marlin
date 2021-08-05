@@ -79,7 +79,7 @@ float * mesh_bed_leveling::z_values = (float *)malloc(sizeof(float)*(meshPointsX
     SERIAL_PROTOCOLPGM("Z offset: "); SERIAL_PROTOCOL_F(z_offset, 5);
     SERIAL_PROTOCOLLNPGM("\nMeasured points:");
     print_2d_array(meshPointsX, meshPointsY, 5,
-      [](const uint8_t ix, const uint8_t iy) { return (float)*((mbl->z_values+ix*meshPointsX)+iy); }
+      [](const uint8_t ix, const uint8_t iy) { return (float)*((mbl->z_values+ix)+iy); }
     );
   }
 
