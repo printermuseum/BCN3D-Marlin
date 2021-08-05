@@ -47,7 +47,7 @@ public:
                mesh_x_dist,
                mesh_y_dist;
 
-  static float ** z_values;
+  static float * z_values;
   static float * index_to_xpos;
   static float * index_to_ypos;
 
@@ -63,11 +63,11 @@ public:
   FORCE_INLINE static bool has_mesh() {
     for (uint8_t x = 0; x < meshPointsX; x++)
       for (uint8_t y = 0; y < meshPointsY; y++)
-        if (z_values[x][y]) return true;
+        if (*((z_values+x)+y)) return true;
     return false;
   }
 
-  static void set_z(const int8_t px, const int8_t py, const float &z) { z_values[px][py] = z; }
+  static void set_z(const int8_t px, const int8_t py, const float &z) { *((z_values+px)+py) = z; }
 
   static inline void zigzag(const int8_t index, int8_t &px, int8_t &py) {
     px = index % (meshPointsX);
@@ -83,16 +83,11 @@ public:
 
   static int8_t cell_index_x(const float &x) {
     int8_t cx = (x - (x_probe_left_extr[1])) * (1.0f / (mesh_x_dist));
-
-    SERIAL_ECHOLNPAIR("Cell X: ", constrain(cx, 0, (meshPointsX) - 2));
-    SERIAL_ECHOLNPAIR("Probe: ", x_probe_left_extr[1]);
-    SERIAL_ECHOLNPAIR("Dist: ", mesh_x_dist);
     return constrain(cx, 0, (meshPointsX) - 2);
   }
 
   static int8_t cell_index_y(const float &y) {
     int8_t cy = (y - (y_probe_left_extr[1])) * (1.0f / (mesh_y_dist));
-    SERIAL_ECHOLNPAIR("Cell Y: ", constrain(cy, 0, (meshPointsY) - 2));
     return constrain(cy, 0, (meshPointsY) - 2);
   }
 
@@ -107,7 +102,6 @@ public:
   }
 
   static float calc_z0(const float &a0, const float &a1, const float &z1, const float &a2, const float &z2) {
-    SERIAL_ECHOLNPAIR("Z debug: ", z1);
     const float delta_z = (z2 - z1) / (a2 - a1),
                 delta_a = a0 - a1;
     return z1 + delta_a * delta_z;
@@ -119,8 +113,8 @@ public:
     #endif
   ) {
     const int8_t cx = cell_index_x(x0), cy = cell_index_y(y0);
-    const float z1 = calc_z0(x0, index_to_xpos[cx], z_values[cx][cy], index_to_xpos[cx + 1], z_values[cx+1][cy]);
-    const float z2 = calc_z0(x0, index_to_xpos[cx], z_values[cx][cy+1], index_to_xpos[cx + 1], z_values[cx+1][cy+1]);
+    const float z1 = calc_z0(x0, index_to_xpos[cx], *((z_values+cx)+cy), index_to_xpos[cx + 1], *((z_values+cx+1)+cy));
+    const float z2 = calc_z0(x0, index_to_xpos[cx], *((z_values+cx)+(cy+1)), index_to_xpos[cx + 1], *((z_values+cx+1)+(cy+1)));
     const float z0 = calc_z0(y0, index_to_ypos[cy], z1, index_to_ypos[cy + 1], z2);
 
     return z_offset + z0
