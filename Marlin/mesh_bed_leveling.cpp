@@ -34,7 +34,7 @@
         mesh_bed_leveling::mesh_x_dist,
         mesh_bed_leveling::mesh_y_dist;
 
-float * mesh_bed_leveling::z_values = (float *)malloc(sizeof(float)*(meshPointsX*meshPointsY)); 
+  float ** mesh_bed_leveling::z_values;
 
 
 
@@ -42,6 +42,11 @@ float * mesh_bed_leveling::z_values = (float *)malloc(sizeof(float)*(meshPointsX
   float * mesh_bed_leveling::index_to_ypos = new float[meshPointsY]; 
 
   mesh_bed_leveling::mesh_bed_leveling() {
+    z_values = new float*[meshPointsX]; 
+
+    for (int i = 0; i < meshPointsX; ++i) {
+      z_values[i] = new float[meshPointsY];
+    }
     mesh_x_dist = (xBedSize-x_probe_left_extr[1]*2)/(meshPointsX-1);
     mesh_y_dist = (yBedSize-y_probe_left_extr[1]*2)/(meshPointsY-1);
 
@@ -53,8 +58,10 @@ float * mesh_bed_leveling::z_values = (float *)malloc(sizeof(float)*(meshPointsX
   }
 
   mesh_bed_leveling::~mesh_bed_leveling() {
-
-    free (mesh_bed_leveling::z_values);
+    for (int i = 0; i < meshPointsX; ++i) {
+      delete z_values[i];
+    }
+    delete (mesh_bed_leveling::z_values);
     delete (mesh_bed_leveling::index_to_xpos);
     delete (mesh_bed_leveling::index_to_ypos);
   }
@@ -79,7 +86,7 @@ float * mesh_bed_leveling::z_values = (float *)malloc(sizeof(float)*(meshPointsX
     SERIAL_PROTOCOLPGM("Z offset: "); SERIAL_PROTOCOL_F(z_offset, 5);
     SERIAL_PROTOCOLLNPGM("\nMeasured points:");
     print_2d_array(meshPointsX, meshPointsY, 5,
-      [](const uint8_t ix, const uint8_t iy) { return (float)*((mbl->z_values+ix)+iy); }
+      [](const uint8_t ix, const uint8_t iy) { return mbl->z_values[ix][iy]; }
     );
   }
 
