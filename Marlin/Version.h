@@ -36,7 +36,7 @@
    * Marlin release version identifier
    */
 
-  #define SHORT_BUILD_VERSION "v0.11.0RC28"
+  #define SHORT_BUILD_VERSION "v0.11.0RC29"
 
   /**
    * Verbose version identifier which should contain a reference to the location
@@ -50,7 +50,7 @@
    * version was tagged.
    */
 
-  #define STRING_DISTRIBUTION_DATE "2021-01-20"
+  #define STRING_DISTRIBUTION_DATE "2021-08-11"
 
   /**
    * Required minimum Configuration.h and Configuration_adv.h file versions.
