@@ -9291,7 +9291,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
         // Bump the target more slowly
         LOOP_XYZ(i) destination[i] -= retract_mm[i] * 2;
         // Wait piezo sensor idle
-        safe_delay(1750);
+        safe_delay(2000);
         planner.synchronize();
         endstops.enable(true);
         G40_move = true;
