@@ -4724,7 +4724,7 @@ inline void gcode_G28(const bool always_home_all) {
     #if defined(BCN3D_MOD)  //retract if machine variant is piezo to avoid having filament end nozzle
       if ((homeZ || home_all) && hasPiezo) {
         current_position[E_AXIS]-=15;
-	      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(500),0);// Retract
+	      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(250),0);// Retract
       }
     #endif
 
@@ -4857,7 +4857,7 @@ inline void gcode_G28(const bool always_home_all) {
   #if defined(BCN3D_MOD)  //retract if machine variant is piezo to avoid having filament end nozzle
   if ((homeZ || home_all) && hasPiezo) {
     current_position[E_AXIS]+=15;
-    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(500),0);// Purge previous retract
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(250),0);// Purge previous retract
   }
   #endif
 
