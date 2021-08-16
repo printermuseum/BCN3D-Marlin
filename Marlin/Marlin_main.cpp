@@ -13528,7 +13528,6 @@ inline void gcode_M226() {
      const float offset1 = parser.floatval('P');
      piezoZ0offset = offset0;
      piezoZ1offset = offset1;
-     zprobe_zoffset = offset0;
 	   SERIAL_ECHO_START();
 	   SERIAL_ECHOLNPAIR("Z0 piezo offset sense updated: ", offset0);
      SERIAL_ECHO_START();
