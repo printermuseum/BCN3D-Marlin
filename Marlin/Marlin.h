@@ -54,6 +54,13 @@ void manage_inactivity(const bool ignore_stepper_queue=false);
 
 extern const char axis_codes[XYZE];
 
+#if defined(BCN3D_MOD)
+extern float xProbeOffset;
+extern float yProbeOffset;
+extern float xSecondProbeOffset;
+extern float ySecondProbeOffset;
+#endif
+
 #if ENABLED(DUAL_X_CARRIAGE) || ENABLED(DUAL_NOZZLE_DUPLICATION_MODE)
   enum motordriver_mode {
 	  motordefault,
@@ -206,6 +213,15 @@ extern const char axis_codes[XYZE];
 #if ENABLED(G38_PROBE_TARGET)
   extern bool G38_move,        // flag to tell the interrupt handler that a G38 command is being run
               G38_endstop_hit; // flag from the interrupt handler to indicate if the endstop went active
+#endif
+#if defined(BCN3D_MOD)
+  extern bool G40_move,        // flag to tell the interrupt handler that a G38 command is being run
+              G40_endstop_hit, // flag from the interrupt handler to indicate if the endstop went active
+              G40_raisingBedSafely,
+              G40_raisingBedFailed,
+              G40_moveL,
+              G293_move,
+              G293_endstop_hit; 
 #endif
 
 void enable_all_steppers();
@@ -505,7 +521,7 @@ void report_current_position();
     PROBE_PT_RAISE, // Raise to "between" clearance after run_z_probe
     PROBE_PT_BIG_RAISE  // Raise to big clearance after run_z_probe
   };
-  float probe_pt(const float &rx, const float &ry, const ProbePtRaise raise_after=PROBE_PT_NONE, const uint8_t verbose_level=0, const bool probe_relative=true);
+  float probe_pt(const float &rx, const float &ry, const ProbePtRaise raise_after=PROBE_PT_NONE, const uint8_t verbose_level=0, const bool probe_relative=true, const uint16_t time_delay = 0);
   #define DEPLOY_PROBE() set_probe_deployed(true)
   #define STOW_PROBE() set_probe_deployed(false)
 #else
@@ -635,7 +651,7 @@ void do_blocking_move_to_xy(const float &rx, const float &ry, const float &fr_mm
     // Return true if the both nozzle and the probe can reach the given point.
     // Note: This won't work on SCARA since the probe offset rotates with the arm.
     inline bool position_is_reachable_by_probe(const float &rx, const float &ry) {
-      return position_is_reachable(rx - (X_PROBE_OFFSET_FROM_EXTRUDER), ry - (Y_PROBE_OFFSET_FROM_EXTRUDER))
+      return position_is_reachable(rx - (xProbeOffset), ry - (yProbeOffset))
              && position_is_reachable(rx, ry, ABS(MIN_PROBE_EDGE));
     }
   #endif
@@ -658,7 +674,7 @@ void do_blocking_move_to_xy(const float &rx, const float &ry, const float &fr_mm
      *          nozzle must be be able to reach +10,-10.
      */
     inline bool position_is_reachable_by_probe(const float &rx, const float &ry) {
-      return position_is_reachable(rx - (X_PROBE_OFFSET_FROM_EXTRUDER), ry - (Y_PROBE_OFFSET_FROM_EXTRUDER))
+      return position_is_reachable(rx - (xProbeOffset), ry - (yProbeOffset))
           && WITHIN(rx, MIN_PROBE_X - 0.001f, MAX_PROBE_X + 0.001f)
           && WITHIN(ry, MIN_PROBE_Y - 0.001f, MAX_PROBE_Y + 0.001f);
     }
