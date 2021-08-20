@@ -29,7 +29,11 @@
 
 #include "MarlinConfig.h"
 
-#define VALIDATE_HOMING_ENDSTOPS
+//#define VALIDATE_HOMING_ENDSTOPS
+
+
+extern bool hasPiezo;
+
 
 enum EndstopEnum : char {
   X_MIN,

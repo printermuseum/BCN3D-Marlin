@@ -318,6 +318,8 @@ static void print_es_state(const bool is_hit, const char * const label=NULL) {
 void _O2 Endstops::M119() {
   SERIAL_PROTOCOLLNPGM(MSG_M119_REPORT);
   #define ES_REPORT(S) print_es_state(READ(S##_PIN) != S##_ENDSTOP_INVERTING, PSTR(MSG_##S))
+  #define ES_REPORT_Z(S) print_es_state(READ(S##_PIN) == hasPiezo, PSTR(MSG_##S))
+
   #if HAS_X_MIN
     ES_REPORT(X_MIN);
   #endif
@@ -343,16 +345,16 @@ void _O2 Endstops::M119() {
     ES_REPORT(Y2_MAX);
   #endif
   #if HAS_Z_MIN
-    ES_REPORT(Z_MIN);
+    ES_REPORT_Z(Z_MIN);
   #endif
   #if HAS_Z2_MIN
-    ES_REPORT(Z2_MIN);
+    ES_REPORT_Z(Z2_MIN);
   #endif
   #if HAS_Z_MAX
-    ES_REPORT(Z_MAX);
+    ES_REPORT_Z(Z_MAX);
   #endif
   #if HAS_Z2_MAX
-    ES_REPORT(Z2_MAX);
+    ES_REPORT_Z(Z2_MAX);
   #endif
   #if ENABLED(Z_MIN_PROBE_ENDSTOP)
     print_es_state(READ(Z_MIN_PROBE_PIN) != Z_MIN_PROBE_ENDSTOP_INVERTING, PSTR(MSG_Z_PROBE));
@@ -394,12 +396,14 @@ void _O2 Endstops::M119() {
 
 // Check endstops - Could be called from Temperature ISR!
 void Endstops::update() {
-
+  
   #if DISABLED(ENDSTOP_NOISE_FILTER)
     if (!abort_enabled()) return;
   #endif
 
   #define UPDATE_ENDSTOP_BIT(AXIS, MINMAX) SET_BIT_TO(live_state, _ENDSTOP(AXIS, MINMAX), (READ(_ENDSTOP_PIN(AXIS, MINMAX)) != _ENDSTOP_INVERTING(AXIS, MINMAX)))
+  #define UPDATE_ENDSTOP_BIT_ENDSTOP(AXIS, MINMAX) SET_BIT_TO(live_state, _ENDSTOP(AXIS, MINMAX), (READ(_ENDSTOP_PIN(AXIS, MINMAX)) != true))
+  #define UPDATE_ENDSTOP_BIT_PIEZO(AXIS, MINMAX) SET_BIT_TO(live_state, _ENDSTOP(AXIS, MINMAX), (READ(_ENDSTOP_PIN(AXIS, MINMAX)) != false))
   #define COPY_LIVE_STATE(SRC_BIT, DST_BIT) SET_BIT_TO(live_state, DST_BIT, TEST(live_state, SRC_BIT))
 
   #if ENABLED(G38_PROBE_TARGET) && PIN_EXISTS(Z_MIN_PROBE) && !(CORE_IS_XY || CORE_IS_XZ)
@@ -491,16 +495,45 @@ void Endstops::update() {
 
   #if HAS_Z_MIN
     #if ENABLED(Z_DUAL_ENDSTOPS)
-      UPDATE_ENDSTOP_BIT(Z, MIN);
-      #if HAS_Z2_MIN
-        UPDATE_ENDSTOP_BIT(Z2, MIN);
+      #if defined(BCN3D_MOD)
+      if (hasPiezo) {
+        UPDATE_ENDSTOP_BIT_PIEZO(Z, MIN);
+      } else {
+        UPDATE_ENDSTOP_BIT_ENDSTOP(Z, MIN);
+      }
+        #if HAS_Z2_MIN
+        if (hasPiezo) {
+          UPDATE_ENDSTOP_BIT_PIEZO(Z2, MIN);
+        } else {
+          UPDATE_ENDSTOP_BIT_ENDSTOP(Z2, MIN);
+        }
+        #else
+          COPY_LIVE_STATE(Z_MIN, Z2_MIN);
+        #endif
       #else
-        COPY_LIVE_STATE(Z_MIN, Z2_MIN);
+        UPDATE_ENDSTOP_BIT(Z, MIN);
+        #if HAS_Z2_MIN
+          UPDATE_ENDSTOP_BIT(Z2, MIN);
+        #else
+          COPY_LIVE_STATE(Z_MIN, Z2_MIN);
+        #endif
       #endif
     #elif ENABLED(Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN)
-      UPDATE_ENDSTOP_BIT(Z, MIN);
+      #if defined(BCN3D_MOD)
+        if (hasPiezo) {
+        UPDATE_ENDSTOP_BIT_PIEZO(Z, MIN);
+      } else {
+        UPDATE_ENDSTOP_BIT_ENDSTOP(Z, MIN);
+      }
+      #else
+        UPDATE_ENDSTOP_BIT(Z, MIN);
+      #endif
 	  #if HAS_Z2_MIN && defined(BCN3D_MOD)
-	  UPDATE_ENDSTOP_BIT(Z2, MIN);
+      if (hasPiezo) {
+        UPDATE_ENDSTOP_BIT_PIEZO(Z2, MIN);
+      } else {
+        UPDATE_ENDSTOP_BIT_ENDSTOP(Z2, MIN);
+      }
 	  #else
 	  COPY_LIVE_STATE(Z_MIN, Z2_MIN);
 	  #endif
@@ -511,7 +544,15 @@ void Endstops::update() {
 
   // When closing the gap check the enabled probe
   #if ENABLED(Z_MIN_PROBE_ENDSTOP)
-    UPDATE_ENDSTOP_BIT(Z, MIN_PROBE);
+    #if defined(BCN3D_MOD)
+      if (hasPiezo) {
+        UPDATE_ENDSTOP_BIT_PIEZO(Z, MIN_PROBE);
+      } else {
+        UPDATE_ENDSTOP_BIT_ENDSTOP(Z, MIN_PROBE);
+      }
+    #else
+      UPDATE_ENDSTOP_BIT(Z, MIN_PROBE);
+    #endif
   #endif
 
   #if HAS_Z_MAX
@@ -577,6 +618,18 @@ void Endstops::update() {
     } \
   }while(0)
 
+  #if defined(BCN3D_MOD)
+    #define PROCESS_DUAL_Z_PROBE_ENDSTOP() do { \
+    const byte dual_hit = TEST_ENDSTOP(_ENDSTOP(Z, MIN)) | TEST_ENDSTOP(_ENDSTOP(Z2, MIN)); \
+    if (dual_hit) { \
+      _ENDSTOP_HIT(Z, MIN); \
+      /* if not performing home or if both endstops were trigged during homing... */ \
+      /*if (!stepper.homing_dual_axis || dual_hit == 0b11) */ \
+        planner.endstop_triggered(); \
+    } \
+  }while(0)
+  #endif
+
   #if ENABLED(G38_PROBE_TARGET) && PIN_EXISTS(Z_MIN_PROBE) && !(CORE_IS_XY || CORE_IS_XZ)
     // If G38 command is active check Z_MIN_PROBE for ALL movement
     if (G38_move) {
@@ -586,6 +639,40 @@ void Endstops::update() {
         else if (stepper.axis_is_moving(Z_AXIS)) { _ENDSTOP_HIT(Z, MIN); planner.endstop_triggered(Z_AXIS); }
         G38_endstop_hit = true;
       }
+    }
+  #endif
+  #if defined(BCN3D_MOD)
+    // If G40 command is active check Z_MIN_PROBE for ALL movement
+    if (G40_move) {
+      if (G40_moveL) {
+        if (TEST_ENDSTOP(_ENDSTOP(Z, MIN))) {
+          if      (stepper.axis_is_moving(X_AXIS)) { _ENDSTOP_HIT(X, MIN); planner.endstop_triggered(X_AXIS); }
+          else if (stepper.axis_is_moving(Y_AXIS)) { _ENDSTOP_HIT(Y, MIN); planner.endstop_triggered(Y_AXIS); }
+          G40_endstop_hit = true;
+        }
+      } else {
+        if (TEST_ENDSTOP(_ENDSTOP(Z2, MIN))) {
+          if      (stepper.axis_is_moving(X_AXIS)) { _ENDSTOP_HIT(X, MIN); planner.endstop_triggered(X_AXIS); }
+          else if (stepper.axis_is_moving(Y_AXIS)) { _ENDSTOP_HIT(Y, MIN); planner.endstop_triggered(Y_AXIS); }
+          G40_endstop_hit = true;
+        }        
+      }
+    }
+
+    if (G40_raisingBedSafely) {
+      if (G40_moveL) {
+        if (TEST_ENDSTOP(_ENDSTOP(Z, MIN))) {
+          if (stepper.axis_is_moving(Z_AXIS)) { _ENDSTOP_HIT(Z, MIN); planner.endstop_triggered(Z_AXIS); G40_raisingBedFailed = true; }
+        }
+      } else {
+        if (TEST_ENDSTOP(_ENDSTOP(Z2, MIN))) {
+          if (stepper.axis_is_moving(Z_AXIS)) { _ENDSTOP_HIT(Z, MIN); planner.endstop_triggered(Z_AXIS); G40_raisingBedFailed = true; }
+        }
+      }
+    }
+
+    if (G293_move) {
+      if (TEST_ENDSTOP(_ENDSTOP(Z, MIN))) G293_endstop_hit = true;
     }
   #endif
 
@@ -640,7 +727,7 @@ void Endstops::update() {
         #else
           #if ENABLED(Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN)
 			#if defined(BCN3D_MOD) && HAS_Z2_MIN
-			if (z_probe_enabled) PROCESS_DUAL_ENDSTOP(Z, Z2, MIN);
+			if (z_probe_enabled) PROCESS_DUAL_ENDSTOP(Z, Z2, MIN); //PROCESS_ENDSTOP(Z, MIN);
 			#else
 			if (z_probe_enabled) PROCESS_ENDSTOP(Z, MIN);
 			#endif
