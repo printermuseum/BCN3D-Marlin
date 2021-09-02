@@ -9374,7 +9374,13 @@ inline void gcode_G37() { //BCN3D G37 pattern
     double points[8] = {0};
     float xPos = parser.floatval('X');
     float yPos = parser.floatval('Y');
-    feedrate_mm_s = 5;
+    float speed = 5;//old feedrate_mm_s = 5;
+    
+    if(parser.seen('F')){
+      speed = parser.floatval('F');
+    }
+
+    feedrate_mm_s = speed;
     AxisEnum currentAxis = X_AXIS;
     current_position[X_AXIS] = xPos;
     current_position[Y_AXIS] = yPos;
@@ -9411,7 +9417,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
     for (uint8_t i = 0; i < 8; i++) {
     
-      if (i == 4) {
+      if (i == 4) {//TOOL CHANGE
         current_position[Z_AXIS] = 5;
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
         planner.synchronize();
@@ -9505,6 +9511,14 @@ inline void gcode_G37() { //BCN3D G37 pattern
       yOffset = yRight - yLeft;
       hotend_offset[X_AXIS][1] += xOffset + piezoXoffset;
       hotend_offset[Y_AXIS][1] += yOffset + piezoYoffset;
+      SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
+      SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
+      SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
+      SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
+      SERIAL_ECHOLNPAIR("ExtruderRight x1 rigth side: ", points[4]);
+      SERIAL_ECHOLNPAIR("ExtruderRight x2 left side: ", points[5]);
+      SERIAL_ECHOLNPAIR("ExtruderRight y1 front side: ", points[6]);
+      SERIAL_ECHOLNPAIR("ExtruderTRight y2 back side: ", points[7]);
       SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
       SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
       if (xOffset < -5 || xOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
