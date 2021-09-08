@@ -16287,6 +16287,8 @@ inline void invalid_extruder_error(const uint8_t e) {
 #if ENABLED(DUAL_X_CARRIAGE)
 
   inline void dualx_tool_change(const uint8_t tmp_extruder, bool &no_move) {
+
+    SERIAL_ECHOLN("DXTC BEGIN");
     #if ENABLED(DEBUG_LEVELING_FEATURE)
       if (DEBUGGING(LEVELING)) {
         SERIAL_ECHOPGM("Dual X Carriage Mode ");
@@ -16313,18 +16315,24 @@ inline void invalid_extruder_error(const uint8_t e) {
 	    && IsRunning()
         && (delayed_move_time || current_position[X_AXIS] != xhome)
     ) {
+      SERIAL_ECHOLN("DXTC 0");
       float raised_z = current_position[Z_AXIS] + TOOLCHANGE_PARK_ZLIFT;
       #if ENABLED(MAX_SOFTWARE_ENDSTOPS)
+        SERIAL_ECHOLN("DXTC 1");
         NOMORE(raised_z, soft_endstop_max[Z_AXIS]);
       #endif
 	  #if defined(PARKING_COLLISON_AVOIDANCE)
+    SERIAL_ECHOLN("DXTC 2");
 	  //BCN3D BED POTENTIAL ISSUE ABOIDADNCE
 	  if(current_position[Z_AXIS] < Z_AFTER_PROBING && current_position[X_AXIS] >= 0 && current_position[X_AXIS] <= xBedSize) {
+      SERIAL_ECHOLN("DXTC 3");
 		  if(current_position[Y_AXIS] > PARKING_COLLISON_AVOIDANCE_Y_LOWER && current_position[Y_AXIS] < PARKING_COLLISON_AVOIDANCE_Y_UPPER) {
+        SERIAL_ECHOLN("DXTC 4");
 			  raised_z = current_position[Z_AXIS] + 5;
 			  SERIAL_ECHOLNPAIR("Raise to ", raised_z);
 		  }
 	  }
+    SERIAL_ECHOLN("DXTC 5");
 	  #endif
 
       #if ENABLED(DEBUG_LEVELING_FEATURE)
@@ -16336,7 +16344,8 @@ inline void invalid_extruder_error(const uint8_t e) {
       #endif
 
       // Park old head: 1) raise 2) move to park position 3) lower
-      for (uint8_t i = 0; i < 3; i++)
+      for (uint8_t i = 0; i < 3; i++){
+        SERIAL_ECHOLN("DXTC 6");
         planner.buffer_line(
           i == 0 ? current_position[X_AXIS] : xhome,
           current_position[Y_AXIS],
@@ -16345,11 +16354,13 @@ inline void invalid_extruder_error(const uint8_t e) {
           planner.max_feedrate_mm_s[i == 1 ? X_AXIS : Z_AXIS],
           active_extruder
         );
+      }
       planner.synchronize();
     }
 
     // Apply Y & Z extruder offset (X offset is used as home pos with Dual X)
 	#if defined(BCN3D_MOD)
+  SERIAL_ECHOLN("DXTC 7");
 	const float yoffset = current_position[Y_AXIS] + (hotend_offset[Y_AXIS][active_extruder] - hotend_offset[Y_AXIS][tmp_extruder]); // Compensate before
 	const float zoffset = current_position[Z_AXIS] + (hotend_offset[Z_AXIS][active_extruder] - hotend_offset[Z_AXIS][tmp_extruder]); // Compensate before
 	//Move to new position
@@ -16366,6 +16377,7 @@ inline void invalid_extruder_error(const uint8_t e) {
 
     // This function resets the max/min values - the current position may be overwritten below.
     set_axis_is_at_home(X_AXIS);
+    SERIAL_ECHOLN("DXTC 8");
 
 
     #if ENABLED(DEBUG_LEVELING_FEATURE)
@@ -16374,15 +16386,17 @@ inline void invalid_extruder_error(const uint8_t e) {
 
     // Only when auto-parking are carriages safe to move
     if (dual_x_carriage_mode != DXC_AUTO_PARK_MODE || dual_x_carriage_mode != DXC_FULL_SIGMA_MODE) no_move = true;
-
+    SERIAL_ECHOLN("DXTC 9");
     switch (dual_x_carriage_mode) {
       case DXC_FULL_CONTROL_MODE:
+        SERIAL_ECHOLN("DXTC 10");
         // New current position is the position of the activated extruder
         current_position[X_AXIS] = inactive_extruder_x_pos;
         // Save the inactive extruder's position (from the old current_position)
         inactive_extruder_x_pos = destination[X_AXIS];
         break;
       case DXC_AUTO_PARK_MODE:
+        SERIAL_ECHOLN("DXTC 11");
         // record raised toolhead position for use by unpark
         COPY(raised_parked_position, current_position);
         raised_parked_position[Z_AXIS] += TOOLCHANGE_UNPARK_ZLIFT;
@@ -16393,6 +16407,7 @@ inline void invalid_extruder_error(const uint8_t e) {
         delayed_move_time = 0;
         break;
       case DXC_DUPLICATION_MODE:
+        SERIAL_ECHOLN("DXTC 12");
         // If the new extruder is the left one, set it "parked"
         // This triggers the second extruder to move into the duplication position
         active_extruder_parked = (active_extruder == 0);
@@ -16421,7 +16436,10 @@ inline void invalid_extruder_error(const uint8_t e) {
       }
     #endif
 
+    SERIAL_ECHOLN("DXTC 13");
+
     // No extra case for HAS_ABL in DUAL_X_CARRIAGE. Does that mean they don't work together?
+    SERIAL_ECHOLN("DXTC end");
   }
 
 #endif // DUAL_X_CARRIAGE
