@@ -16289,6 +16289,9 @@ inline void invalid_extruder_error(const uint8_t e) {
   inline void dualx_tool_change(const uint8_t tmp_extruder, bool &no_move) {
 
     SERIAL_ECHOLN("DXTC BEGIN");
+    SERIAL_ECHOLNPAIR_F("tmp_extruder ",tmp_extruder);
+    SERIAL_ECHOLNPAIR_F("no_move ",no_move);
+    
     #if ENABLED(DEBUG_LEVELING_FEATURE)
       if (DEBUGGING(LEVELING)) {
         SERIAL_ECHOPGM("Dual X Carriage Mode ");
@@ -16561,6 +16564,9 @@ inline void invalid_extruder_error(const uint8_t e) {
  */
 void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool no_move/*=false*/) {
   SERIAL_ECHOLN("TC BEGIN");
+  SERIAL_ECHOLNPAIR("tmp_extruder: ", tmp_extruder);
+  SERIAL_ECHOLNPAIR("fr_mm_s: ", fr_mm_s);
+  SERIAL_ECHOLNPAIR("no_move: ", no_move);
   planner.synchronize();
   SERIAL_ECHOLN("TC 0");
   #if HAS_LEVELING
