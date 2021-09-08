@@ -4622,6 +4622,7 @@ inline void gcode_G4() {
  *
  */
 inline void gcode_G28(const bool always_home_all) {
+  SERIAL_ECHOLNPAIR("ACTIVE EXTRUDER BEFORE G28", active_extruder);
 
 #ifdef BCN3D_PRINT_SIMULATION
 	dwell(4000); // 4 seconds delays
@@ -4892,6 +4893,7 @@ inline void gcode_G28(const bool always_home_all) {
   #if ENABLED(DEBUG_LEVELING_FEATURE)
     if (DEBUGGING(LEVELING)) SERIAL_ECHOLNPGM("<<< G28");
   #endif
+  SERIAL_ECHOLNPAIR("ACTIVE EXTRUDER AFTER G28", active_extruder);
 } // G28
 
 void home_all_axes() { gcode_G28(true); }
@@ -9461,6 +9463,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
   }
 
   inline double** gcode_G40_square(float xPos, float yPos, float speed) {
+    SERIAL_ECHOLNPAIR("ACTIVE EXTRUDER BEFORE G40 SQUARE", active_extruder);
     //Go to prove coords.    
 
     SERIAL_ECHOLNPAIR("gcode_G40_square function",0);
@@ -9567,11 +9570,17 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
         current_position[X_AXIS] = midCenter[0];
         current_position[Y_AXIS] = midCenter[1];
+
+        SERIAL_ECHOLN("BEFORE TOOLCHANGE");
+
+        tool_change(0,0.0,false);
+        SERIAL_ECHOLN("SELECTED EXTRUDER 0");
         G40_moveL = true;
-        tool_change(0);
+
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
         planner.synchronize();
         
+        SERIAL_ECHOLN("NEXT INSTRUCTION SYNC");
         
         /*Bed safety movement*/
         safe_delay(2000);
@@ -9665,6 +9674,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
     SERIAL_ECHOLN("XYCalibration: noError"); 
 
+    SERIAL_ECHOLNPAIR("ACTIVE EXTRUDER AFTER G40 SQUARE", active_extruder);
     return center;
 
   }
@@ -16349,6 +16359,14 @@ inline void invalid_extruder_error(const uint8_t e) {
       // Park old head: 1) raise 2) move to park position 3) lower
       for (uint8_t i = 0; i < 3; i++){
         SERIAL_ECHOLN("DXTC 6");
+        SERIAL_ECHOLNPAIR("i=", i);                          
+        SERIAL_ECHOLNPAIR("PARAM 1 ", i == 0 ? current_position[X_AXIS] : xhome);
+        SERIAL_ECHOLNPAIR("PARAM 2 ", current_position[Y_AXIS]);
+        SERIAL_ECHOLNPAIR("PARAM 3 ", i == 2 ? current_position[Z_AXIS] : raised_z);
+        SERIAL_ECHOLNPAIR("PARAM 4 ", current_position[E_CART]);
+        SERIAL_ECHOLNPAIR("PARAM 5 ", planner.max_feedrate_mm_s[i == 1 ? X_AXIS : Z_AXIS]);
+        SERIAL_ECHOLNPAIR("PARAM 6 ", active_extruder);
+
         planner.buffer_line(
           i == 0 ? current_position[X_AXIS] : xhome,
           current_position[Y_AXIS],
@@ -16357,8 +16375,9 @@ inline void invalid_extruder_error(const uint8_t e) {
           planner.max_feedrate_mm_s[i == 1 ? X_AXIS : Z_AXIS],
           active_extruder
         );
+        planner.synchronize();
       }
-      planner.synchronize();
+      //planner.synchronize();
     }
 
     // Apply Y & Z extruder offset (X offset is used as home pos with Dual X)
