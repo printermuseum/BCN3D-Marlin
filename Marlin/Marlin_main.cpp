@@ -4622,7 +4622,6 @@ inline void gcode_G4() {
  *
  */
 inline void gcode_G28(const bool always_home_all) {
-  SERIAL_ECHOLNPAIR("ACTIVE EXTRUDER BEFORE G28", active_extruder);
 
 #ifdef BCN3D_PRINT_SIMULATION
 	dwell(4000); // 4 seconds delays
@@ -4893,7 +4892,6 @@ inline void gcode_G28(const bool always_home_all) {
   #if ENABLED(DEBUG_LEVELING_FEATURE)
     if (DEBUGGING(LEVELING)) SERIAL_ECHOLNPGM("<<< G28");
   #endif
-  SERIAL_ECHOLNPAIR("ACTIVE EXTRUDER AFTER G28", active_extruder);
 } // G28
 
 void home_all_axes() { gcode_G28(true); }
@@ -9463,7 +9461,6 @@ inline void gcode_G37() { //BCN3D G37 pattern
   }
 
   inline double** gcode_G40_square(float xPos, float yPos, float speed) {
-    SERIAL_ECHOLNPAIR("ACTIVE EXTRUDER BEFORE G40 SQUARE", active_extruder);
     //Go to prove coords.    
 
     SERIAL_ECHOLNPAIR("gcode_G40_square function",0);
@@ -9568,19 +9565,12 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
       for(int i=0;i<5 && success;i++){
 
+        tool_change(0);
         current_position[X_AXIS] = midCenter[0];
         current_position[Y_AXIS] = midCenter[1];
-
-        SERIAL_ECHOLN("BEFORE TOOLCHANGE");
-
-        tool_change(0,0.0,false);
-        SERIAL_ECHOLN("SELECTED EXTRUDER 0");
         G40_moveL = true;
-
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
         planner.synchronize();
-        
-        SERIAL_ECHOLN("NEXT INSTRUCTION SYNC");
         
         /*Bed safety movement*/
         safe_delay(2000);
@@ -9674,7 +9664,6 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
     SERIAL_ECHOLN("XYCalibration: noError"); 
 
-    SERIAL_ECHOLNPAIR("ACTIVE EXTRUDER AFTER G40 SQUARE", active_extruder);
     return center;
 
   }
@@ -16297,11 +16286,6 @@ inline void invalid_extruder_error(const uint8_t e) {
 #if ENABLED(DUAL_X_CARRIAGE)
 
   inline void dualx_tool_change(const uint8_t tmp_extruder, bool &no_move) {
-
-    SERIAL_ECHOLN("DXTC BEGIN");
-    SERIAL_ECHOLNPAIR_F("tmp_extruder ",tmp_extruder);
-    SERIAL_ECHOLNPAIR_F("no_move ",no_move);
-    
     #if ENABLED(DEBUG_LEVELING_FEATURE)
       if (DEBUGGING(LEVELING)) {
         SERIAL_ECHOPGM("Dual X Carriage Mode ");
@@ -16328,24 +16312,18 @@ inline void invalid_extruder_error(const uint8_t e) {
 	    && IsRunning()
         && (delayed_move_time || current_position[X_AXIS] != xhome)
     ) {
-      SERIAL_ECHOLN("DXTC 0");
       float raised_z = current_position[Z_AXIS] + TOOLCHANGE_PARK_ZLIFT;
       #if ENABLED(MAX_SOFTWARE_ENDSTOPS)
-        SERIAL_ECHOLN("DXTC 1");
         NOMORE(raised_z, soft_endstop_max[Z_AXIS]);
       #endif
 	  #if defined(PARKING_COLLISON_AVOIDANCE)
-    SERIAL_ECHOLN("DXTC 2");
 	  //BCN3D BED POTENTIAL ISSUE ABOIDADNCE
 	  if(current_position[Z_AXIS] < Z_AFTER_PROBING && current_position[X_AXIS] >= 0 && current_position[X_AXIS] <= xBedSize) {
-      SERIAL_ECHOLN("DXTC 3");
 		  if(current_position[Y_AXIS] > PARKING_COLLISON_AVOIDANCE_Y_LOWER && current_position[Y_AXIS] < PARKING_COLLISON_AVOIDANCE_Y_UPPER) {
-        SERIAL_ECHOLN("DXTC 4");
 			  raised_z = current_position[Z_AXIS] + 5;
 			  SERIAL_ECHOLNPAIR("Raise to ", raised_z);
 		  }
 	  }
-    SERIAL_ECHOLN("DXTC 5");
 	  #endif
 
       #if ENABLED(DEBUG_LEVELING_FEATURE)
@@ -16357,16 +16335,7 @@ inline void invalid_extruder_error(const uint8_t e) {
       #endif
 
       // Park old head: 1) raise 2) move to park position 3) lower
-      for (uint8_t i = 0; i < 3; i++){
-        SERIAL_ECHOLN("DXTC 6");
-        SERIAL_ECHOLNPAIR("i=", i);                          
-        SERIAL_ECHOLNPAIR("PARAM 1 ", i == 0 ? current_position[X_AXIS] : xhome);
-        SERIAL_ECHOLNPAIR("PARAM 2 ", current_position[Y_AXIS]);
-        SERIAL_ECHOLNPAIR("PARAM 3 ", i == 2 ? current_position[Z_AXIS] : raised_z);
-        SERIAL_ECHOLNPAIR("PARAM 4 ", current_position[E_CART]);
-        SERIAL_ECHOLNPAIR("PARAM 5 ", planner.max_feedrate_mm_s[i == 1 ? X_AXIS : Z_AXIS]);
-        SERIAL_ECHOLNPAIR("PARAM 6 ", active_extruder);
-
+      for (uint8_t i = 0; i < 3; i++)
         planner.buffer_line(
           i == 0 ? current_position[X_AXIS] : xhome,
           current_position[Y_AXIS],
@@ -16375,14 +16344,11 @@ inline void invalid_extruder_error(const uint8_t e) {
           planner.max_feedrate_mm_s[i == 1 ? X_AXIS : Z_AXIS],
           active_extruder
         );
-        planner.synchronize();
-      }
-      //planner.synchronize();
+      planner.synchronize();
     }
 
     // Apply Y & Z extruder offset (X offset is used as home pos with Dual X)
 	#if defined(BCN3D_MOD)
-  SERIAL_ECHOLN("DXTC 7");
 	const float yoffset = current_position[Y_AXIS] + (hotend_offset[Y_AXIS][active_extruder] - hotend_offset[Y_AXIS][tmp_extruder]); // Compensate before
 	const float zoffset = current_position[Z_AXIS] + (hotend_offset[Z_AXIS][active_extruder] - hotend_offset[Z_AXIS][tmp_extruder]); // Compensate before
 	//Move to new position
@@ -16399,7 +16365,6 @@ inline void invalid_extruder_error(const uint8_t e) {
 
     // This function resets the max/min values - the current position may be overwritten below.
     set_axis_is_at_home(X_AXIS);
-    SERIAL_ECHOLN("DXTC 8");
 
 
     #if ENABLED(DEBUG_LEVELING_FEATURE)
@@ -16408,17 +16373,15 @@ inline void invalid_extruder_error(const uint8_t e) {
 
     // Only when auto-parking are carriages safe to move
     if (dual_x_carriage_mode != DXC_AUTO_PARK_MODE || dual_x_carriage_mode != DXC_FULL_SIGMA_MODE) no_move = true;
-    SERIAL_ECHOLN("DXTC 9");
+
     switch (dual_x_carriage_mode) {
       case DXC_FULL_CONTROL_MODE:
-        SERIAL_ECHOLN("DXTC 10");
         // New current position is the position of the activated extruder
         current_position[X_AXIS] = inactive_extruder_x_pos;
         // Save the inactive extruder's position (from the old current_position)
         inactive_extruder_x_pos = destination[X_AXIS];
         break;
       case DXC_AUTO_PARK_MODE:
-        SERIAL_ECHOLN("DXTC 11");
         // record raised toolhead position for use by unpark
         COPY(raised_parked_position, current_position);
         raised_parked_position[Z_AXIS] += TOOLCHANGE_UNPARK_ZLIFT;
@@ -16429,7 +16392,6 @@ inline void invalid_extruder_error(const uint8_t e) {
         delayed_move_time = 0;
         break;
       case DXC_DUPLICATION_MODE:
-        SERIAL_ECHOLN("DXTC 12");
         // If the new extruder is the left one, set it "parked"
         // This triggers the second extruder to move into the duplication position
         active_extruder_parked = (active_extruder == 0);
@@ -16458,10 +16420,7 @@ inline void invalid_extruder_error(const uint8_t e) {
       }
     #endif
 
-    SERIAL_ECHOLN("DXTC 13");
-
     // No extra case for HAS_ABL in DUAL_X_CARRIAGE. Does that mean they don't work together?
-    SERIAL_ECHOLN("DXTC end");
   }
 
 #endif // DUAL_X_CARRIAGE
@@ -16582,18 +16541,12 @@ inline void invalid_extruder_error(const uint8_t e) {
  * previous tool out of the way and the new tool into place.
  */
 void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool no_move/*=false*/) {
-  SERIAL_ECHOLN("TC BEGIN");
-  SERIAL_ECHOLNPAIR("tmp_extruder: ", tmp_extruder);
-  SERIAL_ECHOLNPAIR("fr_mm_s: ", fr_mm_s);
-  SERIAL_ECHOLNPAIR("no_move: ", no_move);
   planner.synchronize();
-  SERIAL_ECHOLN("TC 0");
+
   #if HAS_LEVELING
-    SERIAL_ECHOLN("TC 1");
     // Set current position to the physical position
     const bool leveling_was_active = planner.leveling_active;
     set_bed_leveling_enabled(false);
-    SERIAL_ECHOLN("TC 2");
   #endif
 
   #if ENABLED(MIXING_EXTRUDER) && MIXING_VIRTUAL_TOOLS > 1
@@ -16601,50 +16554,39 @@ void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool n
     mixing_tool_change(tmp_extruder);
 
   #else // !MIXING_EXTRUDER || MIXING_VIRTUAL_TOOLS <= 1
-    SERIAL_ECHOLN("TC 3");
+
     if (tmp_extruder >= EXTRUDERS)
       return invalid_extruder_error(tmp_extruder);
 
     #if HOTENDS > 1
-      SERIAL_ECHOLN("TC 4");
+
       const float old_feedrate_mm_s = fr_mm_s > 0.0 ? fr_mm_s : feedrate_mm_s;
 
       feedrate_mm_s = fr_mm_s > 0.0 ? fr_mm_s : XY_PROBE_FEEDRATE_MM_S;
 
-      SERIAL_ECHOLN("TC 5");
       if (tmp_extruder != active_extruder) {
-        SERIAL_ECHOLN("TC 6");
         if (!no_move && axis_unhomed_error()) {
-          SERIAL_ECHOLN("TC 7");
           no_move = true;
           #if ENABLED(DEBUG_LEVELING_FEATURE)
             if (DEBUGGING(LEVELING)) SERIAL_ECHOLNPGM("No move on toolchange");
           #endif
         }
-        SERIAL_ECHOLN("TC 8");
+
         #if ENABLED(DUAL_X_CARRIAGE)
-          SERIAL_ECHOLN("TC 9");
+
           #if HAS_SOFTWARE_ENDSTOPS
-            SERIAL_ECHOLN("TC 10");
             // Update the X software endstops early
             active_extruder = tmp_extruder;
-            SERIAL_ECHOLN("TC 11");
             update_software_endstops(X_AXIS);
             active_extruder = !tmp_extruder;
-            SERIAL_ECHOLN("TC 12");
           #endif
 
           // Don't move the new extruder out of bounds
           if (!WITHIN(current_position[X_AXIS], soft_endstop_min[X_AXIS], soft_endstop_max[X_AXIS]))
-            SERIAL_ECHOLN("TC 13");
             no_move = true;
 
-          if (!no_move) {
-            set_destination_from_current();
-          }
-          SERIAL_ECHOLN("TC 14");
+          if (!no_move) set_destination_from_current();
           dualx_tool_change(tmp_extruder, no_move); // Can modify no_move
-          SERIAL_ECHOLN("TC 15");
 
         #else // !DUAL_X_CARRIAGE
 
@@ -16686,39 +16628,30 @@ void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool n
           // The newly-selected extruder Z is actually at...
           current_position[Z_AXIS] -= zdiff;
         #endif
-        SERIAL_ECHOLN("TC 16");
+
         // Tell the planner the new "current position"
         SYNC_PLAN_POSITION_KINEMATIC();
-        SERIAL_ECHOLN("TC 17");
 
         #if ENABLED(DELTA)
           //LOOP_XYZ(i) update_software_endstops(i); // or modify the constrain function
           const bool safe_to_move = current_position[Z_AXIS] < delta_clip_start_height - 1;
         #else
-          SERIAL_ECHOLN("TC 18");
           constexpr bool safe_to_move = true;
         #endif
 
         // Raise, move, and lower again
         if (safe_to_move && !no_move && IsRunning()) {
-          SERIAL_ECHOLN("TC 19");
           #if DISABLED(SWITCHING_NOZZLE)
-            SERIAL_ECHOLN("TC 20");
             // Do a small lift to avoid the workpiece in the move back (below)
             current_position[Z_AXIS] += 1.0;
-            SERIAL_ECHOLN("TC 21");
             planner.buffer_line_kinematic(current_position, planner.max_feedrate_mm_s[Z_AXIS], active_extruder);
-            SERIAL_ECHOLN("TC 22");
           #endif
           #if ENABLED(DEBUG_LEVELING_FEATURE)
             if (DEBUGGING(LEVELING)) DEBUG_POS("Move back", destination);
           #endif
           // Move back to the original (or tweaked) position
-          SERIAL_ECHOLN("TC 23");
           do_blocking_move_to(destination[X_AXIS], destination[Y_AXIS], destination[Z_AXIS]);
-          SERIAL_ECHOLN("TC 24");
           #if ENABLED(DUAL_X_CARRIAGE)
-            SERIAL_ECHOLN("TC 25");
             active_extruder_parked = false;
           #endif
         }
@@ -16730,7 +16663,6 @@ void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool n
         #endif
       } // (tmp_extruder != active_extruder)
 
-      SERIAL_ECHOLN("TC 26");
       planner.synchronize();
 
       #if ENABLED(EXT_SOLENOID) && !ENABLED(PARKING_EXTRUDER)
@@ -16738,13 +16670,10 @@ void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool n
         enable_solenoid_on_active_extruder();
       #endif
 
-      SERIAL_ECHOLN("TC 27");
       feedrate_mm_s = old_feedrate_mm_s;
 
       #if HAS_SOFTWARE_ENDSTOPS && ENABLED(DUAL_X_CARRIAGE)
-        SERIAL_ECHOLN("TC 28");
         update_software_endstops(X_AXIS);
-        SERIAL_ECHOLN("TC 29");
       #endif
 
     #else // HOTENDS <= 1
@@ -16774,10 +16703,8 @@ void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool n
     #endif
 
     #if HAS_LEVELING
-      SERIAL_ECHOLN("TC 30");
       // Restore leveling to re-establish the logical position
       set_bed_leveling_enabled(leveling_was_active);
-      SERIAL_ECHOLN("TC 31");
     #endif
 
     SERIAL_ECHO_START();
@@ -16785,11 +16712,8 @@ void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool n
 
   #endif // !MIXING_EXTRUDER || MIXING_VIRTUAL_TOOLS <= 1
   #ifdef BCN3D_MOD
-  SERIAL_ECHOLN("TC 32");
   fanStastusReport();
-  SERIAL_ECHOLN("TC 33");
   #endif
-  SERIAL_ECHOLN("TC FIN");
 }
 
 /**
