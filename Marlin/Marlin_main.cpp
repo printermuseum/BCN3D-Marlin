@@ -9361,11 +9361,15 @@ inline void gcode_G37() { //BCN3D G37 pattern
     return G40_pass_fail;
   }
 
-  inline void piezo_testing_movements(double xPos, double yPos, AxisEnum currentAxis, double* points, bool* success){
+  inline void piezo_testing_movements(double xPosLeft, double yPosLeft, double xPosRight, double yPosRight, AxisEnum currentAxis, double* points, bool* success){
+
+    double xPos = xPosLeft, yPos = yPosLeft;
 
     for (uint8_t i = 0; i < 8; i++) {
 
       if (i == 4) {//TOOL CHANGE
+        xPos=xPosRight;
+        yPos=yPosRight;
         current_position[Z_AXIS] = 5;
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
         planner.synchronize();
@@ -9427,8 +9431,6 @@ inline void gcode_G37() { //BCN3D G37 pattern
         destination[currentAxis] -= 7.5;  
       }
 
-      SERIAL_ECHOLNPAIR("destinatios OK",0);
-
       setup_for_endstop_or_probe_move();
 
       // If G40 fails throw an error
@@ -9460,7 +9462,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
     
   }
 
-  inline double** gcode_G40_square(float xPos, float yPos, float speed) {
+  inline double** gcode_G40_square(float xPos, float yPos, float speed, int iter) {
     //Go to prove coords.    
 
     SERIAL_ECHOLNPAIR("gcode_G40_square function",0);
@@ -9525,29 +9527,25 @@ inline void gcode_G37() { //BCN3D G37 pattern
     center[1][0] = 0.0;//Right X
     center[1][1] = 0.0;//Right Y
 
-    piezo_testing_movements(xPos,yPos,currentAxis,points,&success);
+    piezo_testing_movements(xPos,yPos,xPos,yPos,currentAxis,points,&success);
 
     //Calc of offsets
     //TODO: improve "magic numbers" below
     
     if (success) {
-      center[0][0] = (points[0]-points[1])/2;//Left X
-      center[0][1] = (points[2]-points[3])/2;//Left Y
-      center[1][0] = (points[4]-points[5])/2;//Right X
-      center[1][1] = (points[6]-points[7])/2;//Right Y
+      center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
+      center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
+      center[1][0] = (points[4]-(points[4]-points[5])/2);//Right X
+      center[1][1] = (points[7]+(points[6]-points[7])/2);//Right Y
 
-      double** newCenter = new double*[2];
+      /*double** newCenter = new double*[2];
       for(int j=0; j<2; j++){
         newCenter[j] = new double[2];
         newCenter[j][0] = center[j][0]; 
         newCenter[j][1] = center[j][1]; 
-      }
+      }*/
 
-      double midCenter[2];
-      midCenter[0] = xPos+(center[0][0] + center[1][0])/2;
-      midCenter[1] = yPos+(center[1][0] + center[1][1])/2;
-
-      SERIAL_ECHOLNPAIR("ITERATION ",0);
+      SERIAL_ECHOLNPAIR("ITERATION ",1);
       SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
       SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
       SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
@@ -9560,14 +9558,12 @@ inline void gcode_G37() { //BCN3D G37 pattern
       SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
       SERIAL_ECHOLNPAIR("CenterRight X: ", center[1][0]);
       SERIAL_ECHOLNPAIR("CenterRight Y: ", center[1][1]);
-      SERIAL_ECHOLNPAIR("MidCenter X: ", midCenter[0]);
-      SERIAL_ECHOLNPAIR("MidCenter Y: ", midCenter[1]);
 
-      for(int i=0;i<5 && success;i++){
+      for(int i=0;i<iter && success;i++){
 
         tool_change(0);
-        current_position[X_AXIS] = midCenter[0];
-        current_position[Y_AXIS] = midCenter[1];
+        current_position[X_AXIS] = center[0][0];
+        current_position[Y_AXIS] = center[0][1];
         G40_moveL = true;
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
         planner.synchronize();
@@ -9596,17 +9592,14 @@ inline void gcode_G37() { //BCN3D G37 pattern
         endstops.enable(false);
         G40_raisingBedSafely = false;
         
-        piezo_testing_movements(midCenter[0],midCenter[1],currentAxis,points,&success);
+        piezo_testing_movements(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success);
 
-        center[0][0] = (points[0]-points[1])/2;//Left X
-        center[0][1] = (points[2]-points[3])/2;//Left Y
-        center[1][0] = (points[4]-points[5])/2;//Right X
-        center[1][1] = (points[6]-points[7])/2;//Right Y
+        center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
+        center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
+        center[1][0] = (points[4]-(points[4]-points[5])/2);//Right X
+        center[1][1] = (points[7]+(points[6]-points[7])/2);//Right Y
 
-        midCenter[0] = xPos+(center[0][0] + center[1][0])/2;
-        midCenter[1] = yPos+(center[1][0] + center[1][1])/2;
-
-        SERIAL_ECHOLNPAIR("ITERATION ",i);
+        SERIAL_ECHOLNPAIR("ITERATION ",i+1);
         SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
         SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
         SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
@@ -9619,8 +9612,12 @@ inline void gcode_G37() { //BCN3D G37 pattern
         SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
         SERIAL_ECHOLNPAIR("CenterRight X: ", center[1][0]);
         SERIAL_ECHOLNPAIR("CenterRight Y: ", center[1][1]);
-        SERIAL_ECHOLNPAIR("MidCenter X: ", midCenter[0]);
-        SERIAL_ECHOLNPAIR("MidCenter Y: ", midCenter[1]);
+        
+        /*for(int j=0; j<2; j++){
+          newCenter[j] = new double[2];
+          newCenter[j][0] = center[j][0]; 
+          newCenter[j][1] = center[j][1]; 
+        }*/
       }
 
       ///////////////
@@ -9636,6 +9633,16 @@ inline void gcode_G37() { //BCN3D G37 pattern
       yLeft = yPos - (points[2] + points[3]) / 2;
       yRight = yPos - (points[6] + points[7]) / 2;
       yOffset = yRight - yLeft;*/
+
+      double midCenter[2];
+      /*midCenter[0] = (center[0][0] + center[1][0])/2;
+      midCenter[1] = (center[1][0] + center[1][1])/2;*/
+
+      midCenter[0] = center[0][0] - center[1][0];
+      midCenter[1] = center[0][1] - center[1][1];
+
+      SERIAL_ECHOLNPAIR("MidCenter X: ", midCenter[0]);
+      SERIAL_ECHOLNPAIR("MidCenter Y: ", midCenter[1]);
 
       xOffset = midCenter[0];
       yOffset = midCenter[1];
@@ -9654,7 +9661,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
       SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
       if (xOffset < -5 || xOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
       if (yOffset < -5 || yOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
-    } 
+    }
     G40_raisingBedSafely = false; 
 
     //If XY succeeded, give some space between extruder and bed 
@@ -9859,13 +9866,18 @@ inline void gcode_G401() {
   float xPos = parser.floatval('X');
   float yPos = parser.floatval('Y');
   float speed = 5;//old feedrate_mm_s = 5;
+  int iter = 4;
   
   if(parser.seen('F')){
     speed = parser.floatval('F');
   }
 
+  if(parser.seen('I')){
+    iter = parser.floatval('I');
+  }
+
   //gcode_G40_classic(xPos,yPos,speed);
-  gcode_G40_square(xPos,yPos,speed);
+  gcode_G40_square(xPos,yPos,speed,iter);
 }
 
 inline void gcode_G402() {
