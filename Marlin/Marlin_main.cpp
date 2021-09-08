@@ -9868,6 +9868,53 @@ inline void gcode_G401() {
   gcode_G40_square(xPos,yPos,speed);
 }
 
+inline void gcode_G402() {
+  
+  bool tool = false;
+  if(parser.seen('T')){
+    tool = parser.boolval('T');
+  }
+
+  if(parser.seen('I')){
+    uint8_t iter = parser.boolval('I');
+  }
+
+  z_safe_homing_x_point = 210;
+  z_safe_homing_y_point = 100;
+  hasPiezo = true;
+
+  home_axis_from_code(true, true, true);
+
+  if (!tool) {
+    //Center T0
+    G40_moveL = true;
+    tool_change(0);
+  } else {
+    //Center T1
+    G40_moveL = false;
+    tool_change(1);
+  }
+
+  SERIAL_ECHOLNPAIR("Tool Selected: ", tool);
+
+  current_position[X_AXIS] = 210;
+  current_position[Y_AXIS] = 100;
+
+  G293_move = true;
+  for (int i = 0; i < iter; i++) {
+    SERIAL_ECHOPAIR("Tool ", tool);
+    SERIAL_ECHOLNPAIR(" num: ", i);
+
+    setup_for_endstop_or_probe_move();
+    probe_pt(current_position[X_AXIS], current_position[Y_AXIS], PROBE_PT_RAISE, 3, true, 2000);
+    clean_up_after_endstop_or_probe_move();
+      
+    current_position[X_AXIS] = 210; //Position is modified by probe_pt()
+    current_position[Y_AXIS] = 100;
+  }
+  G293_move = false;  
+}
+
 //As G40 but three iteration loop to fine tune piezo sensor offsets
 
 inline void gcode_G41() {
@@ -16870,6 +16917,7 @@ void process_parsed_command() {
         case 37: gcode_G37(); break;                              // G37: BCN3D G37 MBL pattern
         case 40: gcode_G40(); break;
         case 401: gcode_G401(); break;
+        case 402: gcode_G402(); break; 
         case 41: gcode_G41(); break;
       #endif
 
