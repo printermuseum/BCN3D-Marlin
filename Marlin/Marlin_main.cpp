@@ -9545,7 +9545,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
         newCenter[j][1] = center[j][1]; 
       }*/
 
-      SERIAL_ECHOLNPAIR("ITERATION ",1);
+      SERIAL_ECHOLNPAIR("ITERATION ",0);
       SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
       SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
       SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
@@ -9866,7 +9866,7 @@ inline void gcode_G401() {
   float xPos = parser.floatval('X');
   float yPos = parser.floatval('Y');
   float speed = 5;//old feedrate_mm_s = 5;
-  int iter = 4;
+  int iter = 2;
   
   if(parser.seen('F')){
     speed = parser.floatval('F');
@@ -9876,11 +9876,13 @@ inline void gcode_G401() {
     iter = parser.floatval('I');
   }
 
+  /*
   //Printer parameter init
   z_safe_homing_x_point = 50;
   z_safe_homing_y_point = 100;
   hasPiezo = true;
   home_axis_from_code(true, true, true);
+  */
 
   //gcode_G40_classic(xPos,yPos,speed);
   gcode_G40_square(xPos,yPos,speed,iter);
