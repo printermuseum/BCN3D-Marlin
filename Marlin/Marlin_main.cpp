@@ -9887,8 +9887,10 @@ inline void gcode_G402() {
     tool = parser.boolval('T');
   }
 
+  uint8_t iter = 5;
+
   if(parser.seen('I')){
-    uint8_t iter = parser.boolval('I');
+    iter = parser.boolval('I');
   }
 
   z_safe_homing_x_point = 210;
