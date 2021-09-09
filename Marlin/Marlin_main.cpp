@@ -9876,6 +9876,12 @@ inline void gcode_G401() {
     iter = parser.floatval('I');
   }
 
+  //Printer parameter init
+  z_safe_homing_x_point = 50;
+  z_safe_homing_y_point = 100;
+  hasPiezo = true;
+  home_axis_from_code(true, true, true);
+
   //gcode_G40_classic(xPos,yPos,speed);
   gcode_G40_square(xPos,yPos,speed,iter);
 }
@@ -9890,13 +9896,13 @@ inline void gcode_G402() {
   uint8_t iter = 5;
 
   if(parser.seen('I')){
-    iter = parser.boolval('I');
+    iter = parser.intval('I');
   }
 
+  //Printer parameter init
   z_safe_homing_x_point = 210;
   z_safe_homing_y_point = 100;
   hasPiezo = true;
-
   home_axis_from_code(true, true, true);
 
   if (!tool) {
@@ -9911,20 +9917,17 @@ inline void gcode_G402() {
 
   SERIAL_ECHOLNPAIR("Tool Selected: ", tool);
 
-  current_position[X_AXIS] = 210;
-  current_position[Y_AXIS] = 100;
-
   G293_move = true;
   for (int i = 0; i < iter; i++) {
+    current_position[X_AXIS] = 210; //Position is modified by probe_pt()
+    current_position[Y_AXIS] = 100;
+
     SERIAL_ECHOPAIR("Tool ", tool);
     SERIAL_ECHOLNPAIR(" num: ", i);
 
     setup_for_endstop_or_probe_move();
     probe_pt(current_position[X_AXIS], current_position[Y_AXIS], PROBE_PT_RAISE, 3, true, 2000);
     clean_up_after_endstop_or_probe_move();
-      
-    current_position[X_AXIS] = 210; //Position is modified by probe_pt()
-    current_position[Y_AXIS] = 100;
   }
   G293_move = false;  
 }
