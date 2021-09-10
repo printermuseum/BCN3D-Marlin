@@ -9474,13 +9474,6 @@ inline void gcode_G37() { //BCN3D G37 pattern
     hotend_offset[Y_AXIS][1] = 0;
     bool success = true;
     double points[8] = {0};
-    /*float xPos = parser.floatval('X');
-    float yPos = parser.floatval('Y');
-    float speed = 5;//old feedrate_mm_s = 5;
-    
-    if(parser.seen('F')){
-      speed = parser.floatval('F');
-    }*/
 
     feedrate_mm_s = speed;
     AxisEnum currentAxis = X_AXIS;
@@ -9537,13 +9530,6 @@ inline void gcode_G37() { //BCN3D G37 pattern
       center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
       center[1][0] = (points[4]-(points[4]-points[5])/2);//Right X
       center[1][1] = (points[7]+(points[6]-points[7])/2);//Right Y
-
-      /*double** newCenter = new double*[2];
-      for(int j=0; j<2; j++){
-        newCenter[j] = new double[2];
-        newCenter[j][0] = center[j][0]; 
-        newCenter[j][1] = center[j][1]; 
-      }*/
 
       SERIAL_ECHOLNPAIR("ITERATION ",0);
       SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
@@ -9612,51 +9598,22 @@ inline void gcode_G37() { //BCN3D G37 pattern
         SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
         SERIAL_ECHOLNPAIR("CenterRight X: ", center[1][0]);
         SERIAL_ECHOLNPAIR("CenterRight Y: ", center[1][1]);
-        
-        /*for(int j=0; j<2; j++){
-          newCenter[j] = new double[2];
-          newCenter[j][0] = center[j][0]; 
-          newCenter[j][1] = center[j][1]; 
-        }*/
       }
 
       ///////////////
-      double xOffset, yOffset;
-      //INSTEAD OF
-      /*double xLeft, xRight, xOffset;
-      xLeft = xPos - (points[0] + points[1]) / 2;
-      xRight = xPos - (points[4] + points[5]) / 2;
-
-      xOffset = xRight - xLeft;
-      
-      double yLeft, yRight, yOffset;
-      yLeft = yPos - (points[2] + points[3]) / 2;
-      yRight = yPos - (points[6] + points[7]) / 2;
-      yOffset = yRight - yLeft;*/
-
       double midCenter[2];
-      /*midCenter[0] = (center[0][0] + center[1][0])/2;
-      midCenter[1] = (center[1][0] + center[1][1])/2;*/
-
       midCenter[0] = center[0][0] - center[1][0];
       midCenter[1] = center[0][1] - center[1][1];
 
       SERIAL_ECHOLNPAIR("MidCenter X: ", midCenter[0]);
       SERIAL_ECHOLNPAIR("MidCenter Y: ", midCenter[1]);
 
+      double xOffset, yOffset;
       xOffset = midCenter[0];
       yOffset = midCenter[1];
       
       hotend_offset[X_AXIS][1] += xOffset + piezoXoffset;
       hotend_offset[Y_AXIS][1] += yOffset + piezoYoffset;
-      /*SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
-      SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
-      SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
-      SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
-      SERIAL_ECHOLNPAIR("ExtruderRight x1 rigth side: ", points[4]);
-      SERIAL_ECHOLNPAIR("ExtruderRight x2 left side: ", points[5]);
-      SERIAL_ECHOLNPAIR("ExtruderRight y1 front side: ", points[6]);
-      SERIAL_ECHOLNPAIR("ExtruderTRight y2 back side: ", points[7]);*/
       SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
       SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
       if (xOffset < -5 || xOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
@@ -9682,13 +9639,6 @@ inline void gcode_G37() { //BCN3D G37 pattern
     hotend_offset[Y_AXIS][1] = 0;
     bool success = true;
     double points[8] = {0};
-    /*float xPos = parser.floatval('X');
-    float yPos = parser.floatval('Y');
-    float speed = 5;//old feedrate_mm_s = 5;
-    
-    if(parser.seen('F')){
-      speed = parser.floatval('F');
-    }*/
 
     feedrate_mm_s = speed;
     AxisEnum currentAxis = X_AXIS;
@@ -9858,7 +9808,6 @@ inline void gcode_G40() {
     speed = parser.floatval('F');
   }
 
-  //gcode_G40_classic(xPos,yPos,speed);
   gcode_G40_classic(xPos,yPos,speed);
 }
 
@@ -9876,15 +9825,6 @@ inline void gcode_G401() {
     iter = parser.floatval('I');
   }
 
-  /*
-  //Printer parameter init
-  z_safe_homing_x_point = 50;
-  z_safe_homing_y_point = 100;
-  hasPiezo = true;
-  home_axis_from_code(true, true, true);
-  */
-
-  //gcode_G40_classic(xPos,yPos,speed);
   gcode_G40_square(xPos,yPos,speed,iter);
 }
 
