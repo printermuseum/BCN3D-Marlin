@@ -9462,7 +9462,51 @@ inline void gcode_G37() { //BCN3D G37 pattern
     
   }
 
-  inline double** gcode_G40_square(float xPos, float yPos, float speed, int iter) {
+  class DiffsCalculator{
+    public:
+      virtual bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
+
+        double** centersDiff = new double*[2];
+
+        centersDiff[0] = new double[2];//Left T0
+        centersDiff[1] = new double[2];//Right T1
+
+        centersDiff[0][0] = abs(oldCenter[0][0] - newCenter[0][0]);
+        centersDiff[0][1] = abs(oldCenter[0][1] - newCenter[0][1]);
+        centersDiff[1][0] = abs(oldCenter[1][0] - newCenter[1][0]);
+        centersDiff[1][1] = abs(oldCenter[1][1] - newCenter[1][1]);
+
+        bool toReturn = false;
+
+        if(dXT0 >= 0){
+          toReturn = toReturn || centersDiff[0][0]<=dXT0;
+        }
+
+        if(dYT0 >= 0){
+          toReturn = toReturn || centersDiff[0][1]<=dYT0;
+        }
+
+        if(dXT1 >= 0){
+          toReturn = toReturn || centersDiff[1][0]<=dXT1;
+        }
+
+        if(dYT1 >= 0){
+          toReturn = toReturn || centersDiff[1][1]<=dYT1;
+        }
+
+        return toReturn;
+      }
+  };
+
+  class DiffsDummy : public DiffsCalculator{
+    public:
+      bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
+        return false;
+      }
+  };
+
+     
+  inline double** gcode_G40_square(float xPos, float yPos, float speed, int iter, float dXT0, float dYT0, float dXT1, float dYT1) {
     //Go to prove coords.    
 
     SERIAL_ECHOLNPAIR("gcode_G40_square function",0);
@@ -9474,6 +9518,8 @@ inline void gcode_G37() { //BCN3D G37 pattern
     hotend_offset[Y_AXIS][1] = 0;
     bool success = true;
     double points[8] = {0};
+    bool exit = false;
+    double** oldCenter = NULL;
 
     feedrate_mm_s = speed;
     AxisEnum currentAxis = X_AXIS;
@@ -9545,7 +9591,19 @@ inline void gcode_G37() { //BCN3D G37 pattern
       SERIAL_ECHOLNPAIR("CenterRight X: ", center[1][0]);
       SERIAL_ECHOLNPAIR("CenterRight Y: ", center[1][1]);
 
-      for(int i=0;i<iter && success;i++){
+      DiffsCalculator *diffsCalc = new DiffsCalculator();
+      DiffsDummy *evalDiffs = new DiffsDummy();
+
+      if(!(dXT0>0 || dYT0>0 || dXT1>0 || dYT1>0)){//NO DIFFS PARAMETERS SET
+        diffsCalc = evalDiffs;
+      }
+
+      for(int i=0;i<iter && success && !exit;i++){
+
+        oldCenter[0][0] = center[0][0];
+        oldCenter[0][1] = center[0][1];
+        oldCenter[1][0] = center[1][0];
+        oldCenter[1][1] = center[1][1];
 
         tool_change(0);
         current_position[X_AXIS] = center[0][0];
@@ -9571,7 +9629,9 @@ inline void gcode_G37() { //BCN3D G37 pattern
           planner.synchronize();
           G40_raisingBedSafely = false; 
           G40_raisingBedFailed = false;
-          SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed"); 
+          SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed");
+          diffsCalc->~DiffsCalculator();
+          evalDiffs->~DiffsDummy();
           return NULL;
         }
 
@@ -9584,6 +9644,8 @@ inline void gcode_G37() { //BCN3D G37 pattern
         center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
         center[1][0] = (points[4]-(points[4]-points[5])/2);//Right X
         center[1][1] = (points[7]+(points[6]-points[7])/2);//Right Y
+
+        exit = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
 
         SERIAL_ECHOLNPAIR("ITERATION ",i+1);
         SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
@@ -9618,6 +9680,9 @@ inline void gcode_G37() { //BCN3D G37 pattern
       SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
       if (xOffset < -5 || xOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
       if (yOffset < -5 || yOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+
+      diffsCalc->~DiffsCalculator();
+      evalDiffs->~DiffsDummy();
     }
     G40_raisingBedSafely = false; 
 
@@ -9816,16 +9881,39 @@ inline void gcode_G401() {
   float yPos = parser.floatval('Y');
   float speed = 5;//old feedrate_mm_s = 5;
   int iter = 2;
+  float dXT0=-1.0, dYT0=-1.0, dXT1=-1.0, dYT1=-1.0;
   
   if(parser.seen('F')){
     speed = parser.floatval('F');
+  }
+
+  if(parser.seen('A')){
+    dXT0 = abs(parser.floatval('A'));
+    iter = 5;
+  }
+
+  if(parser.seen('B')){
+    dYT0 = abs(parser.floatval('B'));
+    iter = 5;
+  }
+
+  if(parser.seen('C')){
+    dXT1 = abs(parser.floatval('C'));
+    iter = 5;
+  }
+
+  if(parser.seen('D')){
+    dYT1 = abs(parser.floatval('D'));
+    iter = 5;
   }
 
   if(parser.seen('I')){
     iter = parser.floatval('I');
   }
 
-  gcode_G40_square(xPos,yPos,speed,iter);
+  //here, if iter is not defined by parameters, and any difference is set, iter == 5
+
+  gcode_G40_square(xPos,yPos,speed,iter,dXT0,dYT0,dXT1,dYT1);
 }
 
 inline void gcode_G402() {
