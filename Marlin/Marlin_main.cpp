@@ -9480,18 +9480,26 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
         if(dXT0 >= 0){
           toReturn = toReturn || centersDiff[0][0]<=dXT0;
+          SERIAL_ECHOLNPAIR("dXT0 ",dXT0);
+          SERIAL_ECHOLNPAIR("centersDiff[0][0] ",centersDiff[0][0]);
         }
 
         if(dYT0 >= 0){
           toReturn = toReturn || centersDiff[0][1]<=dYT0;
+          SERIAL_ECHOLNPAIR("dYT0 ",dYT0);
+          SERIAL_ECHOLNPAIR("centersDiff[0][1] ",centersDiff[0][1]);
         }
 
         if(dXT1 >= 0){
           toReturn = toReturn || centersDiff[1][0]<=dXT1;
+          SERIAL_ECHOLNPAIR("dXT1 ",dXT1);
+          SERIAL_ECHOLNPAIR("centersDiff[1][0] ",centersDiff[1][0]);
         }
 
         if(dYT1 >= 0){
           toReturn = toReturn || centersDiff[1][1]<=dYT1;
+          SERIAL_ECHOLNPAIR("dYT1 ",dYT1);
+          SERIAL_ECHOLNPAIR("centersDiff[1][1] ",centersDiff[1][1]);
         }
 
         return toReturn;
@@ -9502,16 +9510,21 @@ inline void gcode_G37() { //BCN3D G37 pattern
         oldCenter[0][1] = center[0][1];
         oldCenter[1][0] = center[1][0];
         oldCenter[1][1] = center[1][1];
+
+        SERIAL_ECHOLN("setOldCenter");
       }
   };
 
   class DiffsDummy : public DiffsCalculator{
     public:
       inline bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
+        SERIAL_ECHOLN("calc DUMMY");
         return false;
       }
 
-      inline void setOldCenter(double** oldCenter, double** center){}
+      inline void setOldCenter(double** oldCenter, double** center){
+        SERIAL_ECHOLN("setOldCenter DUMMY");
+      }
   };
 
      
@@ -9522,6 +9535,11 @@ inline void gcode_G37() { //BCN3D G37 pattern
     SERIAL_ECHOLNPAIR("xPos ", xPos);
     SERIAL_ECHOLNPAIR("yPos ", yPos);
     SERIAL_ECHOLNPAIR("speed ", speed);
+    SERIAL_ECHOLNPAIR("iter ", iter);
+    SERIAL_ECHOLNPAIR("dXT0 ", dXT0);
+    SERIAL_ECHOLNPAIR("dYT0 ", dYT0);
+    SERIAL_ECHOLNPAIR("dXT1 ", dXT1);
+    SERIAL_ECHOLNPAIR("dYT1 ", dYT1);
     
     hotend_offset[X_AXIS][1] = xBedSize > 210 ? 469.5 : 256.6;
     hotend_offset[Y_AXIS][1] = 0;
