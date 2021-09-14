@@ -9476,28 +9476,28 @@ inline void gcode_G37() { //BCN3D G37 pattern
         centersDiff[1][0] = abs(oldCenter[1][0] - newCenter[1][0]);
         centersDiff[1][1] = abs(oldCenter[1][1] - newCenter[1][1]);
 
-        bool toReturn = false;
+        bool toReturn = true;
 
         if(dXT0 >= 0){
-          toReturn = toReturn || centersDiff[0][0]<=dXT0;
+          toReturn = toReturn && centersDiff[0][0]<=dXT0;
           SERIAL_ECHOLNPAIR("dXT0 ",dXT0);
           SERIAL_ECHOLNPAIR("centersDiff[0][0] ",centersDiff[0][0]);
         }
 
         if(dYT0 >= 0){
-          toReturn = toReturn || centersDiff[0][1]<=dYT0;
+          toReturn = toReturn && centersDiff[0][1]<=dYT0;
           SERIAL_ECHOLNPAIR("dYT0 ",dYT0);
           SERIAL_ECHOLNPAIR("centersDiff[0][1] ",centersDiff[0][1]);
         }
 
         if(dXT1 >= 0){
-          toReturn = toReturn || centersDiff[1][0]<=dXT1;
+          toReturn = toReturn && centersDiff[1][0]<=dXT1;
           SERIAL_ECHOLNPAIR("dXT1 ",dXT1);
           SERIAL_ECHOLNPAIR("centersDiff[1][0] ",centersDiff[1][0]);
         }
 
         if(dYT1 >= 0){
-          toReturn = toReturn || centersDiff[1][1]<=dYT1;
+          toReturn = toReturn && centersDiff[1][1]<=dYT1;
           SERIAL_ECHOLNPAIR("dYT1 ",dYT1);
           SERIAL_ECHOLNPAIR("centersDiff[1][1] ",centersDiff[1][1]);
         }
