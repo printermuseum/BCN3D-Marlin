@@ -9464,7 +9464,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
   class DiffsCalculator{
     public:
-      virtual bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
+      virtual inline bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
 
         double** centersDiff = new double*[2];
 
@@ -9496,13 +9496,22 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
         return toReturn;
       }
+
+      virtual inline void setOldCenter(double** oldCenter, double** center){
+        oldCenter[0][0] = center[0][0];
+        oldCenter[0][1] = center[0][1];
+        oldCenter[1][0] = center[1][0];
+        oldCenter[1][1] = center[1][1];
+      }
   };
 
   class DiffsDummy : public DiffsCalculator{
     public:
-      bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
+      inline bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
         return false;
       }
+
+      inline void setOldCenter(double** oldCenter, double** center){}
   };
 
      
@@ -9519,7 +9528,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
     bool success = true;
     double points[8] = {0};
     bool exit = false;
-    double** oldCenter = NULL;
+    double** oldCenter =  NULL;
 
     feedrate_mm_s = speed;
     AxisEnum currentAxis = X_AXIS;
@@ -9596,14 +9605,15 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
       if(!(dXT0>0 || dYT0>0 || dXT1>0 || dYT1>0)){//NO DIFFS PARAMETERS SET
         diffsCalc = evalDiffs;
+      } else {
+        oldCenter = new double*[2];
+        oldCenter[0] = new double[2];//Left T0
+        oldCenter[1] = new double[2];//Right T1
       }
 
       for(int i=0;i<iter && success && !exit;i++){
-
-        oldCenter[0][0] = center[0][0];
-        oldCenter[0][1] = center[0][1];
-        oldCenter[1][0] = center[1][0];
-        oldCenter[1][1] = center[1][1];
+        
+        diffsCalc->setOldCenter(oldCenter,center);
 
         tool_change(0);
         current_position[X_AXIS] = center[0][0];
