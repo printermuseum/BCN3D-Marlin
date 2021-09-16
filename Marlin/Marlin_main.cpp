@@ -9462,6 +9462,61 @@ inline void gcode_G37() { //BCN3D G37 pattern
     
   }
 
+  inline void piezo_testing_movements_optimized(double xPosLeft, double yPosLeft, double xPosRight, double yPosRight, AxisEnum currentAxis, double* points, bool* success) {
+
+    double xPos = xPosLeft, yPos = yPosLeft;
+
+    for (uint8_t i = 0; i < 4; i++) {
+      //Go to hole center
+      current_position[X_AXIS] = xPos;
+      current_position[Y_AXIS] = yPos;
+      current_position[Z_AXIS] = -1;
+      
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], feedrate_mm_s,active_extruder);
+      planner.synchronize();
+
+      destination[X_AXIS] = xPos;
+      destination[Y_AXIS] = yPos;
+
+      //Load in 'destination' the direction of the next movement
+      if (i % 2 == 0) {
+        if (i != 0) currentAxis = currentAxis == X_AXIS ? Y_AXIS : X_AXIS;
+        destination[currentAxis] += 7.5;          
+      } else {
+        destination[currentAxis] -= 7.5;  
+      }
+
+      setup_for_endstop_or_probe_move();
+
+      // If G40 fails throw an error
+      if (G40_run_probe(xPos, yPos)) {
+        points[i] = current_position[currentAxis];
+      } else {
+        *success = false;
+        endstops.enable(false);
+        current_position[Z_AXIS] = 38;
+        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+        planner.synchronize();
+        SERIAL_ERROR_START();
+        SERIAL_ERRORLNPGM("XYCalibration: missedSignal");
+        return;
+      }
+      clean_up_after_endstop_or_probe_move();
+    }
+
+    G40_raisingBedSafely = false; 
+
+    //If XY succeeded, give some space between extruder and bed 
+    current_position[Z_AXIS] = 10;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+
+    current_position[X_AXIS] = hotend_offset[X_AXIS][1];
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+    
+  }
+
   class DiffsCalculator{
     public:
       virtual inline bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
@@ -9775,6 +9830,14 @@ inline void gcode_G37() { //BCN3D G37 pattern
     double** oldCenter =  NULL;
     feedrate_mm_s = speed;
 
+    double** center = new double*[2];
+    center[0] = new double[2];//Left T0
+    center[1] = new double[2];//Right T1
+    center[0][0] = 0.0;//Left X
+    center[0][1] = 0.0;//Left Y
+    center[1][0] = 0.0;//Right X
+    center[1][1] = 0.0;//Right Y
+
     //T0 Find center
     AxisEnum currentAxis = X_AXIS;
     current_position[X_AXIS] = xPos;
@@ -9789,7 +9852,22 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
     /*Bed safety movement*/ //T0 1mm inside calib hole 
     if (bedSafetyMovement) return NULL;
-    
+
+    //Sense the 4 points in the hole
+    piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success);
+
+    if (success) {
+      center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
+      center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
+
+      SERIAL_ECHOLNPAIR("ITERATION ",0);
+      SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
+      SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
+      SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
+      SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
+      SERIAL_ECHOLNPAIR("CenterLeft X: ", center[0][0]);
+      SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
+    }
   }
 
 
@@ -10009,7 +10087,7 @@ inline void gcode_G401() {
 
   //here, if iter is not defined by parameters, and any difference is set, iter == 5
 
-  gcode_G40_square(xPos,yPos,speed,iter,dXT0,dYT0,dXT1,dYT1);
+  gcode_G40_CCF(xPos,yPos,speed,iter,dXT0,dYT0,dXT1,dYT1);
 }
 
 inline void gcode_G402() {
