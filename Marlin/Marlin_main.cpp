@@ -9462,7 +9462,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
     
   }
 
-  inline void piezo_testing_movements_optimized(double xPosLeft, double yPosLeft, double xPosRight, double yPosRight, AxisEnum currentAxis, double* points, bool* success) {
+  inline void piezo_testing_movements_optimized(double xPosLeft, double yPosLeft, double xPosRight, double yPosRight, AxisEnum currentAxis, double* points, bool* success, bool rightTool) {
 
     double xPos = xPosLeft, yPos = yPosLeft;
 
@@ -9490,7 +9490,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
       // If G40 fails throw an error
       if (G40_run_probe(xPos, yPos)) {
-        points[i] = current_position[currentAxis];
+        points[i+rightTool*4] = current_position[currentAxis];
       } else {
         *success = false;
         endstops.enable(false);
@@ -9830,69 +9830,109 @@ inline void gcode_G37() { //BCN3D G37 pattern
     DiffsCalculator *diffsCalc = new DiffsCalculator();
     DiffsDummy *evalDiffs = new DiffsDummy();
 
-    //T0 Find center
-    AxisEnum currentAxis = X_AXIS;
-    current_position[X_AXIS] = xPos;
-    current_position[Y_AXIS] = yPos;
-    
-    tool_change(0);
-    G40_moveL = true;
-
-    //Move T0 to hole coords
-    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-    planner.synchronize();
-
-    /*Bed safety movement*/ //T0 1mm inside calib hole 
-    if (bedSafetyMovement()) return NULL;
-
-    //Sense the 4 points in the hole
-    piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success);
-    
-    if (success) {
-      center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
-      center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
-
-      SERIAL_ECHOLNPAIR("ITERATION ",0);
-      SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
-      SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
-      SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
-      SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
-      SERIAL_ECHOLNPAIR("CenterLeft X: ", center[0][0]);
-      SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
-
-      if(!(dXT0>0 || dYT0>0 || dXT1>0 || dYT1>0)){//NO DIFFS PARAMETERS SET
-        diffsCalc = evalDiffs;
+    for (int8_t i=0; i<2; i++) {
+      //Tool Find center
+      AxisEnum currentAxis = X_AXIS;
+      current_position[X_AXIS] = xPos;
+      current_position[Y_AXIS] = yPos;
+      
+      //Select tool and make them independent (G40_moveL is an interruption flag)
+      if (i == 0) {
+        tool_change(0); 
+        G40_moveL = true;
+        SERIAL_ECHOLN("Left Extruder sensing");
       } else {
-        oldCenter = new double*[2];
-        oldCenter[0] = new double[2];//Left T0
-        oldCenter[1] = new double[2];//Right T1
+        tool_change(active_extruder == 0 ? 1 : 0);
+        G40_moveL = false;
+        SERIAL_ECHOLN("Right Extruder sensing");
       }
 
-      for(int i=0;i<iter && success && !exit;i++){
-        
-        diffsCalc->setOldCenter(oldCenter,center); 
+      //Move T0 to hole coords
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+      planner.synchronize();
 
-        //Move to new hole center
-        current_position[X_AXIS] = center[0][0];
-        current_position[Y_AXIS] = center[0][1];
-        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(1000),active_extruder);
-        planner.synchronize();
-        
-        piezo_testing_movements_optimized(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success);
+      /*Bed safety movement*/ //T0 1mm inside calib hole 
+      if (bedSafetyMovement()) return NULL;
 
-        center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
-        center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
+      //Sense the 4 points in the hole
+      piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success,!G40_moveL);
+      
+      if (success) {
+        if (G40_moveL) {  //T0 selected
+          center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
+          center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
 
-        exit = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
+          SERIAL_ECHOLN("ITERATION 0");
+          SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
+          SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
+          SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
+          SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
+          SERIAL_ECHOLNPAIR("CenterLeft X: ", center[0][0]);
+          SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
+        } else {  //T1 selected
+          center[1][0] = (points[4]-(points[4]-points[5])/2);//Right X
+          center[1][1] = (points[7]+(points[6]-points[7])/2);//Right Y
 
-        SERIAL_ECHOLNPAIR("ITERATION ",i+1);
-        SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
-        SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
-        SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
-        SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
-        SERIAL_ECHOLNPAIR("CenterLeft X: ", center[0][0]);
-        SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
+          SERIAL_ECHOLN("ITERATION 0");
+          SERIAL_ECHOLNPAIR("ExtruderRight x1 rigth side: ", points[4]);
+          SERIAL_ECHOLNPAIR("ExtruderRight x2 left side: ", points[5]);
+          SERIAL_ECHOLNPAIR("ExtruderRight y1 front side: ", points[6]);
+          SERIAL_ECHOLNPAIR("ExtruderRight y2 back side: ", points[7]);
+          SERIAL_ECHOLNPAIR("CenterRight X: ", center[1][0]);
+          SERIAL_ECHOLNPAIR("CenterRight Y: ", center[1][1]);
+        }
+
+        if(!(dXT0>0 || dYT0>0 || dXT1>0 || dYT1>0)){//NO DIFFS PARAMETERS SET
+          diffsCalc = evalDiffs;
+        } else {
+          oldCenter = new double*[2];
+          oldCenter[0] = new double[2];//Left T0
+          oldCenter[1] = new double[2];//Right T1
+        }
+
+        for(int i=0;i<iter && success && !exit;i++){
+          
+          diffsCalc->setOldCenter(oldCenter,center); 
+
+          //Move to new hole center
+          current_position[X_AXIS] = center[0][0];
+          current_position[Y_AXIS] = center[0][1];
+          planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(1000),active_extruder);
+          planner.synchronize();
+          
+          piezo_testing_movements_optimized(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success,!G40_moveL);
+
+          SERIAL_ECHOLNPAIR("ITERATION ",i+1);
+          if (G40_moveL) {  //T0 selected
+            center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
+            center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
+
+            SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
+            SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
+            SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
+            SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
+            SERIAL_ECHOLNPAIR("CenterLeft X: ", center[0][0]);
+            SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
+          } else {  //T1 selected
+            center[1][0] = (points[4]-(points[4]-points[5])/2);//Right X
+            center[1][1] = (points[7]+(points[6]-points[7])/2);//Right Y
+
+            SERIAL_ECHOLNPAIR("ExtruderRight x1 rigth side: ", points[4]);
+            SERIAL_ECHOLNPAIR("ExtruderRight x2 left side: ", points[5]);
+            SERIAL_ECHOLNPAIR("ExtruderRight y1 front side: ", points[6]);
+            SERIAL_ECHOLNPAIR("ExtruderRight y2 back side: ", points[7]);
+            SERIAL_ECHOLNPAIR("CenterRight X: ", center[1][0]);
+            SERIAL_ECHOLNPAIR("CenterRight Y: ", center[1][1]);
+          }
+          exit = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
+        }
       }
+      //Give some space between extruder and bed
+      G40_raisingBedSafely = false; 
+
+      current_position[Z_AXIS] = 10;
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+      planner.synchronize();
     }
 
     //Calculate & save offset and final logs
@@ -9916,13 +9956,6 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
     diffsCalc->~DiffsCalculator();
     evalDiffs->~DiffsDummy();
-
-    //If XY succeeded, give some space between extruder and bed
-    G40_raisingBedSafely = false; 
-
-    current_position[Z_AXIS] = 10;
-    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-    planner.synchronize();
 
     SERIAL_ECHOLN("XYCalibration: noError"); 
 
@@ -10149,7 +10182,7 @@ inline void gcode_G401() {
   gcode_G40_CCF(xPos,yPos,speed,iter,dXT0,dYT0,dXT1,dYT1);
 }
 
-inline void gcode_G402() {
+inline void gcode_G402() { //Z Calibration variance
   
   bool tool = false;
   if(parser.seen('T')){
