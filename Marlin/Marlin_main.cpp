@@ -9503,18 +9503,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
       }
       clean_up_after_endstop_or_probe_move();
     }
-
     G40_raisingBedSafely = false; 
-
-    //If XY succeeded, give some space between extruder and bed 
-    current_position[Z_AXIS] = 10;
-    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-    planner.synchronize();
-
-    current_position[X_AXIS] = hotend_offset[X_AXIS][1];
-    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-    planner.synchronize();
-    
   }
 
   class DiffsCalculator{
@@ -9821,7 +9810,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
     SERIAL_ECHOLNPAIR("dXT1 ", dXT1);
     SERIAL_ECHOLNPAIR("dYT1 ", dYT1);
 
-    //Init valriables
+    //Init variables
     hotend_offset[X_AXIS][1] = xBedSize > 210 ? 469.5 : 256.6;
     hotend_offset[Y_AXIS][1] = 0;
     bool success = true;
@@ -9838,6 +9827,9 @@ inline void gcode_G37() { //BCN3D G37 pattern
     center[1][0] = 0.0;//Right X
     center[1][1] = 0.0;//Right Y
 
+    DiffsCalculator *diffsCalc = new DiffsCalculator();
+    DiffsDummy *evalDiffs = new DiffsDummy();
+
     //T0 Find center
     AxisEnum currentAxis = X_AXIS;
     current_position[X_AXIS] = xPos;
@@ -9851,11 +9843,11 @@ inline void gcode_G37() { //BCN3D G37 pattern
     planner.synchronize();
 
     /*Bed safety movement*/ //T0 1mm inside calib hole 
-    if (bedSafetyMovement) return NULL;
+    if (bedSafetyMovement()) return NULL;
 
     //Sense the 4 points in the hole
     piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success);
-
+    
     if (success) {
       center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
       center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
@@ -9867,7 +9859,74 @@ inline void gcode_G37() { //BCN3D G37 pattern
       SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
       SERIAL_ECHOLNPAIR("CenterLeft X: ", center[0][0]);
       SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
+
+      if(!(dXT0>0 || dYT0>0 || dXT1>0 || dYT1>0)){//NO DIFFS PARAMETERS SET
+        diffsCalc = evalDiffs;
+      } else {
+        oldCenter = new double*[2];
+        oldCenter[0] = new double[2];//Left T0
+        oldCenter[1] = new double[2];//Right T1
+      }
+
+      for(int i=0;i<iter && success && !exit;i++){
+        
+        diffsCalc->setOldCenter(oldCenter,center); 
+
+        //Move to new hole center
+        current_position[X_AXIS] = center[0][0];
+        current_position[Y_AXIS] = center[0][1];
+        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(1000),active_extruder);
+        planner.synchronize();
+        
+        piezo_testing_movements_optimized(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success);
+
+        center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
+        center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
+
+        exit = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
+
+        SERIAL_ECHOLNPAIR("ITERATION ",i+1);
+        SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
+        SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
+        SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
+        SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
+        SERIAL_ECHOLNPAIR("CenterLeft X: ", center[0][0]);
+        SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
+      }
     }
+
+    //Calculate & save offset and final logs
+    double midCenter[2];
+    midCenter[0] = center[0][0] - center[1][0];
+    midCenter[1] = center[0][1] - center[1][1];
+
+    SERIAL_ECHOLNPAIR("MidCenter X: ", midCenter[0]);
+    SERIAL_ECHOLNPAIR("MidCenter Y: ", midCenter[1]);
+
+    double xOffset, yOffset;
+    xOffset = midCenter[0];
+    yOffset = midCenter[1];
+    
+    hotend_offset[X_AXIS][1] += xOffset + piezoXoffset;
+    hotend_offset[Y_AXIS][1] += yOffset + piezoYoffset;
+    SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
+    SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
+    if (xOffset < -5 || xOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+    if (yOffset < -5 || yOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+
+    diffsCalc->~DiffsCalculator();
+    evalDiffs->~DiffsDummy();
+
+    //If XY succeeded, give some space between extruder and bed
+    G40_raisingBedSafely = false; 
+
+    current_position[Z_AXIS] = 10;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+
+    SERIAL_ECHOLN("XYCalibration: noError"); 
+
+    return center;
   }
 
 
