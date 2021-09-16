@@ -9835,6 +9835,9 @@ inline void gcode_G37() { //BCN3D G37 pattern
       AxisEnum currentAxis = X_AXIS;
       current_position[X_AXIS] = xPos;
       current_position[Y_AXIS] = yPos;
+
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+      planner.synchronize();
       
       //Select tool and make them independent (G40_moveL is an interruption flag)
       if (i == 0) {
@@ -9930,7 +9933,11 @@ inline void gcode_G37() { //BCN3D G37 pattern
       //Give some space between extruder and bed
       G40_raisingBedSafely = false; 
 
-      current_position[Z_AXIS] = 10;
+      current_position[Z_AXIS] = 5 + 5*i;
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+      planner.synchronize();
+
+      current_position[X_AXIS] = hotend_offset[X_AXIS][0];
       planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
       planner.synchronize();
     }
