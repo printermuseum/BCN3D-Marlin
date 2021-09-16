@@ -9593,6 +9593,8 @@ inline void gcode_G37() { //BCN3D G37 pattern
     center[1][0] = 0.0;//Right X
     center[1][1] = 0.0;//Right Y
 
+
+    //1--T0 al dentro del agujero por primera vez
     piezo_testing_movements(xPos,yPos,xPos,yPos,currentAxis,points,&success);
 
     //Calc of offsets
@@ -9724,6 +9726,72 @@ inline void gcode_G37() { //BCN3D G37 pattern
     return center;
 
   }
+
+  inline bool bedSafetyMovement() {
+    safe_delay(2000);
+    endstops.enable(true);
+    G40_raisingBedSafely = true;
+
+    current_position[Z_AXIS] = -1;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+    destination[Z_AXIS] = -1;
+
+    if (G40_raisingBedFailed == true) {
+      endstops.enable(false);
+      current_position[Z_AXIS] = 38;
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+      planner.synchronize();
+      G40_raisingBedSafely = false; 
+      G40_raisingBedFailed = false;
+      SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed"); 
+      return true;
+    }
+
+    endstops.enable(false);
+    G40_raisingBedSafely = false;
+    return false;
+  }
+
+  inline double** gcode_G40_CCF(float xPos, float yPos, float speed, int iter, float dXT0, float dYT0, float dXT1, float dYT1) {
+    
+    //Function parameters log
+    SERIAL_ECHOLN("GCode_G40_CCF function");
+    SERIAL_ECHOLNPAIR("xPos ", xPos);
+    SERIAL_ECHOLNPAIR("yPos ", yPos);
+    SERIAL_ECHOLNPAIR("speed ", speed);
+    SERIAL_ECHOLNPAIR("iter ", iter);
+    SERIAL_ECHOLNPAIR("dXT0 ", dXT0);
+    SERIAL_ECHOLNPAIR("dYT0 ", dYT0);
+    SERIAL_ECHOLNPAIR("dXT1 ", dXT1);
+    SERIAL_ECHOLNPAIR("dYT1 ", dYT1);
+
+    //Init valriables
+    hotend_offset[X_AXIS][1] = xBedSize > 210 ? 469.5 : 256.6;
+    hotend_offset[Y_AXIS][1] = 0;
+    bool success = true;
+    double points[8] = {0};
+    bool exit = false;
+    double** oldCenter =  NULL;
+    feedrate_mm_s = speed;
+
+    //T0 Find center
+    AxisEnum currentAxis = X_AXIS;
+    current_position[X_AXIS] = xPos;
+    current_position[Y_AXIS] = yPos;
+    
+    tool_change(0);
+    G40_moveL = true;
+
+    //Move T0 to hole coords
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+
+    /*Bed safety movement*/ //T0 1mm inside calib hole 
+    if (bedSafetyMovement) return NULL;
+    
+  }
+
 
   inline void gcode_G40_classic(float xPos, float yPos, float speed) {
     //Go to prove coords.    
