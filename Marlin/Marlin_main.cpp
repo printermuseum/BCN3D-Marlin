@@ -9937,7 +9937,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
       planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
       planner.synchronize();
 
-      current_position[X_AXIS] = hotend_offset[X_AXIS][0];
+      current_position[X_AXIS] = hotend_offset[X_AXIS][i];
       planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
       planner.synchronize();
     }
