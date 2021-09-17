@@ -9815,7 +9815,6 @@ inline void gcode_G37() { //BCN3D G37 pattern
     hotend_offset[Y_AXIS][1] = 0;
     bool success = true;
     double points[8] = {0};
-    bool exit = false;
     double** oldCenter =  NULL;
     feedrate_mm_s = speed;
 
@@ -9831,22 +9830,26 @@ inline void gcode_G37() { //BCN3D G37 pattern
     DiffsDummy *evalDiffs = new DiffsDummy();
 
     for (int8_t i=0; i<2; i++) {
+      bool exit = false;
       //Tool Find center
+      feedrate_mm_s = speed;
       AxisEnum currentAxis = X_AXIS;
-      current_position[X_AXIS] = xPos;
-      current_position[Y_AXIS] = yPos;
 
-      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-      planner.synchronize();
+      /*planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+      planner.synchronize();*/
       
       //Select tool and make them independent (G40_moveL is an interruption flag)
       if (i == 0) {
-        tool_change(0); 
+        current_position[X_AXIS] = xPos;
+        current_position[Y_AXIS] = yPos;
+        tool_change(0);
         G40_moveL = true;
         SERIAL_ECHOLN("Left Extruder sensing");
       } else {
-        tool_change(active_extruder == 0 ? 1 : 0);
+        tool_change(1);
         G40_moveL = false;
+        current_position[X_AXIS] = xPos;
+        current_position[Y_AXIS] = yPos;
         SERIAL_ECHOLN("Right Extruder sensing");
       }
 
@@ -9937,9 +9940,6 @@ inline void gcode_G37() { //BCN3D G37 pattern
       planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
       planner.synchronize();
 
-      current_position[X_AXIS] = hotend_offset[X_AXIS][i];
-      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-      planner.synchronize();
     }
 
     //Calculate & save offset and final logs
@@ -9962,9 +9962,13 @@ inline void gcode_G37() { //BCN3D G37 pattern
     if (yOffset < -5 || yOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
 
     diffsCalc->~DiffsCalculator();
-    evalDiffs->~DiffsDummy();
+    evalDiffs->~DiffsDummy(); 
 
-    SERIAL_ECHOLN("XYCalibration: noError"); 
+    current_position[X_AXIS] = hotend_offset[X_AXIS][1];
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+
+    SERIAL_ECHOLN("XYCalibration: noError");
 
     return center;
   }
