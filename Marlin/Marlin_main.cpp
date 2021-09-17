@@ -9853,11 +9853,11 @@ inline void gcode_G37() { //BCN3D G37 pattern
         SERIAL_ECHOLN("Right Extruder sensing");
       }
 
-      //Move T0 to hole coords
+      //Move Tool to hole coords
       planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
       planner.synchronize();
 
-      /*Bed safety movement*/ //T0 1mm inside calib hole 
+      /*Bed safety movement*/ //Tool 1mm inside calib hole 
       if (bedSafetyMovement()) return NULL;
 
       //Sense the 4 points in the hole
@@ -9901,8 +9901,14 @@ inline void gcode_G37() { //BCN3D G37 pattern
           diffsCalc->setOldCenter(oldCenter,center); 
 
           //Move to new hole center
-          current_position[X_AXIS] = center[0][0];
-          current_position[Y_AXIS] = center[0][1];
+          if (G40_moveL) {
+            current_position[X_AXIS] = center[0][0];
+            current_position[Y_AXIS] = center[0][1];
+          } else {
+            current_position[X_AXIS] = center[1][0];
+            current_position[Y_AXIS] = center[1][1];
+          }
+
           planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(1000),active_extruder);
           planner.synchronize();
           
