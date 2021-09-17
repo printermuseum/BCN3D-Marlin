@@ -9466,6 +9466,11 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
     double xPos = xPosLeft, yPos = yPosLeft;
 
+    if (rightTool) {
+      xPos = xPosRight;
+      yPos = yPosRight;
+    }
+
     for (uint8_t i = 0; i < 4; i++) {
       //Go to hole center
       current_position[X_AXIS] = xPos;
