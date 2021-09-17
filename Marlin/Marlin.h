@@ -224,6 +224,19 @@ extern float ySecondProbeOffset;
               G293_endstop_hit; 
 #endif
 
+//Bed size
+extern float xBedSize;
+extern float yBedSize;
+
+//Piezo endstop
+extern bool hasPiezo;
+
+//Piezo offset calibration sense
+extern float piezoXoffset;
+extern float piezoYoffset;
+extern float piezoZ0offset;
+extern float piezoZ1offset;
+
 void enable_all_steppers();
 void disable_e_stepper(const uint8_t e);
 void disable_e_steppers();
@@ -231,6 +244,10 @@ void disable_all_steppers();
 
 void sync_plan_position();
 void sync_plan_position_e();
+
+void setup_for_endstop_or_probe_move();
+bool G40_run_probe(float xPos, float yPos);
+void clean_up_after_endstop_or_probe_move();
 
 #if IS_KINEMATIC
   void sync_plan_position_kinematic();
