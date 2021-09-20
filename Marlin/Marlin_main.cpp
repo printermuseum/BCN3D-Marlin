@@ -10176,8 +10176,8 @@ inline void gcode_G401() {
   float xPos = parser.floatval('X');
   float yPos = parser.floatval('Y');
   float speed = 5;//old feedrate_mm_s = 5;
-  int iter = 2;
-  float dXT0=-1.0, dYT0=-1.0, dXT1=-1.0, dYT1=-1.0;
+  int iter = 15;
+  float dXT0=-0.025, dYT0=-0.025, dXT1=-0.025, dYT1=-0.025;
   
   if(parser.seen('F')){
     speed = parser.floatval('F');
@@ -10185,22 +10185,22 @@ inline void gcode_G401() {
 
   if(parser.seen('A')){
     dXT0 = abs(parser.floatval('A'));
-    iter = 5;
+    iter = 15;
   }
 
   if(parser.seen('B')){
     dYT0 = abs(parser.floatval('B'));
-    iter = 5;
+    iter = 15;
   }
 
   if(parser.seen('C')){
     dXT1 = abs(parser.floatval('C'));
-    iter = 5;
+    iter = 15;
   }
 
   if(parser.seen('D')){
     dYT1 = abs(parser.floatval('D'));
-    iter = 5;
+    iter = 15;
   }
 
   if(parser.seen('I')){
