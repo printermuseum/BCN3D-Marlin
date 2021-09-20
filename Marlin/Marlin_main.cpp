@@ -9946,7 +9946,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
           //For calibration to be accepted, the tolerance must match at least 2 times
           if (exit) {
             exit2 = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
-            if (!exit2) exit = false;
+            exit = exit2;
           } else {
             exit = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
           }
