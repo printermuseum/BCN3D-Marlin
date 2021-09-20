@@ -9945,8 +9945,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
           //For calibration to be accepted, the tolerance must match at least 2 times
           if (exit) {
-            exit2 = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
-            exit = exit2;
+            exit = exit2 = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
           } else {
             exit = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
           }
@@ -10185,22 +10184,18 @@ inline void gcode_G401() {
 
   if(parser.seen('A')){
     dXT0 = abs(parser.floatval('A'));
-    iter = 15;
   }
 
   if(parser.seen('B')){
     dYT0 = abs(parser.floatval('B'));
-    iter = 15;
   }
 
   if(parser.seen('C')){
     dXT1 = abs(parser.floatval('C'));
-    iter = 15;
   }
 
   if(parser.seen('D')){
     dYT1 = abs(parser.floatval('D'));
-    iter = 15;
   }
 
   if(parser.seen('I')){
