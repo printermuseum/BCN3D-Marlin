@@ -9902,7 +9902,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
           oldCenter[1] = new double[2];//Right T1
         }
 
-        for(int i=0;i<iter && success && !exit2;i++){
+        for(int i=0;i<iter && success && !exit;i++){
           
           diffsCalc->setOldCenter(oldCenter,center); 
 
@@ -9942,13 +9942,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
             SERIAL_ECHOLNPAIR("CenterRight X: ", center[1][0]);
             SERIAL_ECHOLNPAIR("CenterRight Y: ", center[1][1]);
           }
-
-          //For calibration to be accepted, the tolerance must match at least 2 times
-          if (exit) {
-            exit = exit2 = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
-          } else {
-            exit = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
-          }
+          exit = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
         }
       }
       //Give some space between extruder and bed
