@@ -9462,7 +9462,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
     
   }
 
-  inline void piezo_testing_movements_optimized(double xPosLeft, double yPosLeft, double xPosRight, double yPosRight, AxisEnum currentAxis, double* points, bool* success, bool rightTool) {
+  inline bool piezo_testing_movements_optimized(double xPosLeft, double yPosLeft, double xPosRight, double yPosRight, AxisEnum currentAxis, double* points, bool* success, bool rightTool) {
 
     double xPos = xPosLeft, yPos = yPosLeft;
 
@@ -9504,11 +9504,12 @@ inline void gcode_G37() { //BCN3D G37 pattern
         planner.synchronize();
         SERIAL_ERROR_START();
         SERIAL_ERRORLNPGM("XYCalibration: missedSignal");
-        return;
+        return true; //Failed
       }
       clean_up_after_endstop_or_probe_move();
     }
     G40_raisingBedSafely = false; 
+    return false; //Success
   }
 
   class DiffsCalculator{
@@ -9666,7 +9667,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
       if (bedSafetyMovement()) return NULL;
 
       //Sense the 4 points in the hole
-      piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success,!G40_moveL);
+      if (piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success,!G40_moveL)) return NULL; 
       
       if (success) {
         if (G40_moveL) {  //T0 selected
@@ -9717,7 +9718,7 @@ inline void gcode_G37() { //BCN3D G37 pattern
           planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(1000),active_extruder);
           planner.synchronize();
           
-          piezo_testing_movements_optimized(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success,!G40_moveL);
+          if (piezo_testing_movements_optimized(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success,!G40_moveL)) return NULL;
 
           SERIAL_ECHOLNPAIR("ITERATION ",i+2);
           if (G40_moveL) {  //T0 selected
