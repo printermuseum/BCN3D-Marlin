@@ -9636,7 +9636,6 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
     for (int8_t i=0; i<2; i++) {
       bool exit = false;
-      bool exit2 = false;
       //Tool Find center
       feedrate_mm_s = speed;
       AxisEnum currentAxis = X_AXIS;
@@ -9970,7 +9969,7 @@ inline void gcode_G401() {
   float yPos = parser.floatval('Y');
   float speed = 5;//old feedrate_mm_s = 5;
   int iter = 15;
-  float dXT0=-0.025, dYT0=-0.025, dXT1=-0.025, dYT1=-0.025;
+  float dXT0=0.025, dYT0=0.025, dXT1=0.025, dYT1=0.025;
   
   if(parser.seen('F')){
     speed = parser.floatval('F');
