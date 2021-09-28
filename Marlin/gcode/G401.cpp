@@ -107,12 +107,11 @@ class DiffsDummy : public DiffsCalculator{
  *  Z   Home to the Z endstop
  */
 void GcodeSuite::G401() {
-
   float xPos = parser.floatval('X');
   float yPos = parser.floatval('Y');
   float speed = 5;//old feedrate_mm_s = 5;
-  int iter = 2;
-  float dXT0=-1.0, dYT0=-1.0, dXT1=-1.0, dYT1=-1.0;
+  int iter = 15;
+  float dXT0=0.025, dYT0=0.025, dXT1=0.025, dYT1=0.025;
   
   if(parser.seen('F')){
     speed = parser.floatval('F');
@@ -120,29 +119,23 @@ void GcodeSuite::G401() {
 
   if(parser.seen('A')){
     dXT0 = abs(parser.floatval('A'));
-    iter = 5;
   }
 
   if(parser.seen('B')){
     dYT0 = abs(parser.floatval('B'));
-    iter = 5;
   }
 
   if(parser.seen('C')){
     dXT1 = abs(parser.floatval('C'));
-    iter = 5;
   }
 
   if(parser.seen('D')){
     dYT1 = abs(parser.floatval('D'));
-    iter = 5;
   }
 
   if(parser.seen('I')){
     iter = parser.floatval('I');
   }
-
-  //here, if iter is not defined by parameters, and any difference is set, iter == 5
 
   gcode_G40_CCF(xPos,yPos,speed,iter,dXT0,dYT0,dXT1,dYT1);
 }
@@ -211,14 +204,14 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
     if (bedSafetyMovement()) return NULL;
 
     //Sense the 4 points in the hole
-    piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success,!G40_moveL);
+    if (piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success,!G40_moveL)) return NULL; 
     
     if (success) {
       if (G40_moveL) {  //T0 selected
         center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
         center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
 
-        SERIAL_ECHOLN("ITERATION 0");
+        SERIAL_ECHOLN("ITERATION 1");
         SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
         SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
         SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
@@ -262,9 +255,9 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(1000),active_extruder);
         planner.synchronize();
         
-        piezo_testing_movements_optimized(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success,!G40_moveL);
+        if (piezo_testing_movements_optimized(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success,!G40_moveL)) return NULL;
 
-        SERIAL_ECHOLNPAIR("ITERATION ",i+1);
+        SERIAL_ECHOLNPAIR("ITERATION ",i+2);
         if (G40_moveL) {  //T0 selected
           center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
           center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
@@ -329,7 +322,7 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
   return center;
 }
 
-inline void GcodeSuite::piezo_testing_movements_optimized(double xPosLeft, double yPosLeft, double xPosRight, double yPosRight, AxisEnum currentAxis, double* points, bool* success, bool rightTool) {
+inline bool GcodeSuite::piezo_testing_movements_optimized(double xPosLeft, double yPosLeft, double xPosRight, double yPosRight, AxisEnum currentAxis, double* points, bool* success, bool rightTool) {
 
   double xPos = xPosLeft, yPos = yPosLeft;
 
@@ -371,11 +364,12 @@ inline void GcodeSuite::piezo_testing_movements_optimized(double xPosLeft, doubl
       planner.synchronize();
       SERIAL_ERROR_START();
       SERIAL_ERRORLNPGM("XYCalibration: missedSignal");
-      return;
+      return true; //Failed
     }
     clean_up_after_endstop_or_probe_move();
   }
   G40_raisingBedSafely = false; 
+  return false; //Success
 }
 
 inline bool GcodeSuite::bedSafetyMovement() {
