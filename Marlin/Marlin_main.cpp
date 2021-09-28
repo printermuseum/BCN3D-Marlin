@@ -4726,13 +4726,6 @@ inline void gcode_G28(const bool always_home_all) {
 	//}
     set_destination_from_current();
 
-    #if defined(BCN3D_MOD)  //retract if machine variant is piezo to avoid having filament end nozzle
-      if ((homeZ || home_all) && hasPiezo) {
-        current_position[E_AXIS]-=15;
-	      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(250),0);// Retract
-      }
-    #endif
-
     #if Z_HOME_DIR > 0  // If homing away from BED do Z first
 
       if (home_all || homeZ) homeaxis(Z_AXIS);
@@ -4858,13 +4851,6 @@ inline void gcode_G28(const bool always_home_all) {
   #endif
 
   clean_up_after_endstop_or_probe_move();
-
-  #if defined(BCN3D_MOD)  //retract if machine variant is piezo to avoid having filament end nozzle
-  if ((homeZ || home_all) && hasPiezo) {
-    current_position[E_AXIS]+=15;
-    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(250),0);// Purge previous retract
-  }
-  #endif
 
   // Restore the active tool after homing
   #if HOTENDS > 1 && (DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE))
