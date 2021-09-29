@@ -31,6 +31,7 @@
 #include "stepper.h"
 #include "ultralcd.h"
 
+
 #if ENABLED(ENDSTOP_INTERRUPTS_FEATURE)
   #include "endstop_interrupts.h"
 #endif
@@ -727,7 +728,16 @@ void Endstops::update() {
         #else
           #if ENABLED(Z_MIN_PROBE_USES_Z_MIN_ENDSTOP_PIN)
 			#if defined(BCN3D_MOD) && HAS_Z2_MIN
-			if (z_probe_enabled) PROCESS_DUAL_ENDSTOP(Z, Z2, MIN); //PROCESS_ENDSTOP(Z, MIN);
+			if (z_probe_enabled) {
+        //Z triggers with both extruders
+          /*PROCESS_DUAL_ENDSTOP(Z, Z2, MIN);*/
+        //Z triggers independently (only Z probe of T1 is in G30)
+        if (G30_move) {
+          if (TEST_ENDSTOP(_ENDSTOP(Z2, MIN))) {
+            if (stepper.axis_is_moving(Z_AXIS)) { _ENDSTOP_HIT(Z, MIN); planner.endstop_triggered(Z_AXIS); G40_raisingBedFailed = true; }
+          }
+        } else PROCESS_ENDSTOP(Z, MIN);
+      }
 			#else
 			if (z_probe_enabled) PROCESS_ENDSTOP(Z, MIN);
 			#endif

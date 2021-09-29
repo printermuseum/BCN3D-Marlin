@@ -375,7 +375,8 @@
        G40_raisingBedFailed = false,
        G40_moveL = true,
        G293_move = false,
-       G293_endstop_hit = false;
+       G293_endstop_hit = false,
+       G30_move = false;
 #endif
 
 #if ENABLED(AUTO_BED_LEVELING_UBL)
@@ -6288,6 +6289,8 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
    *   E   Engage the probe for each probe (default 1)
    */
   inline void gcode_G30() {
+
+    G30_move = true; //Disables T0 Z sensing and enables T1 Z sensing
     
     #if defined(BCN3D_MOD)
      
@@ -6340,6 +6343,8 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
     report_current_position();
 
     if (!zFailed) SERIAL_ECHOLN("ZCalibration: noError"); 
+
+    G30_move = false;
 
   }
 

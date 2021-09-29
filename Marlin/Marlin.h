@@ -221,7 +221,8 @@ extern float ySecondProbeOffset;
               G40_raisingBedFailed,
               G40_moveL,
               G293_move,
-              G293_endstop_hit; 
+              G293_endstop_hit,
+              G30_move; 
 #endif
 
 //Bed size
