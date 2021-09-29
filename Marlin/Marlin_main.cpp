@@ -8926,8 +8926,6 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
 	SERIAL_PROTOCOLLN(current_position[Z_AXIS]);
   float mesh_z_points[3][3];
 
-  planner.travel_acceleration = 50;
-
   for (int x = 0; x < 3; x++) {
     for (int y = 0; y < 3; y++) {
       
@@ -8957,8 +8955,6 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
       }
     }
   }
-
-  planner.travel_acceleration = DEFAULT_TRAVEL_ACCELERATION;
 
 	planner.synchronize();
 
