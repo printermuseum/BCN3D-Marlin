@@ -734,6 +734,7 @@ void Endstops::update() {
         } else if (G30_move) { //Z triggers independently (only Z probe of T1 is in G30)
           if (TEST_ENDSTOP(_ENDSTOP(Z2, MIN))) {
             if (stepper.axis_is_moving(Z_AXIS)) { _ENDSTOP_HIT(Z, MIN); planner.endstop_triggered(Z_AXIS); }
+          }
         } else PROCESS_ENDSTOP(Z, MIN);
       }
 			#else
