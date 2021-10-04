@@ -24,71 +24,85 @@
 #include "gcode.h"
 
 class DiffsCalculator{
+  private:
+    double** centersDiff;//''''''''''
   public:
     virtual inline bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
 
-    double** centersDiff = new double*[2];
+      centersDiff[0][0] = abs(oldCenter[0][0] - newCenter[0][0]);
+      centersDiff[0][1] = abs(oldCenter[0][1] - newCenter[0][1]);
+      centersDiff[1][0] = abs(oldCenter[1][0] - newCenter[1][0]);
+      centersDiff[1][1] = abs(oldCenter[1][1] - newCenter[1][1]);
 
-    centersDiff[0] = new double[2];//Left T0
-    centersDiff[1] = new double[2];//Right T1
+      bool toReturn = true;
 
-    centersDiff[0][0] = abs(oldCenter[0][0] - newCenter[0][0]);
-    centersDiff[0][1] = abs(oldCenter[0][1] - newCenter[0][1]);
-    centersDiff[1][0] = abs(oldCenter[1][0] - newCenter[1][0]);
-    centersDiff[1][1] = abs(oldCenter[1][1] - newCenter[1][1]);
+      if(dXT0 >= 0){
+          toReturn = toReturn && centersDiff[0][0]<=dXT0;
+          SERIAL_ECHOLNPAIR("dXT0 ",dXT0);
+          SERIAL_ECHOLNPAIR("centersDiff[0][0] ",centersDiff[0][0]);
+      }
 
-    bool toReturn = true;
+      if(dYT0 >= 0){
+          toReturn = toReturn && centersDiff[0][1]<=dYT0;
+          SERIAL_ECHOLNPAIR("dYT0 ",dYT0);
+          SERIAL_ECHOLNPAIR("centersDiff[0][1] ",centersDiff[0][1]);
+      }
 
-    if(dXT0 >= 0){
-        toReturn = toReturn && centersDiff[0][0]<=dXT0;
-        SERIAL_ECHOLNPAIR("dXT0 ",dXT0);
-        SERIAL_ECHOLNPAIR("centersDiff[0][0] ",centersDiff[0][0]);
-    }
+      if(dXT1 >= 0){
+          toReturn = toReturn && centersDiff[1][0]<=dXT1;
+          SERIAL_ECHOLNPAIR("dXT1 ",dXT1);
+          SERIAL_ECHOLNPAIR("centersDiff[1][0] ",centersDiff[1][0]);
+      }
 
-    if(dYT0 >= 0){
-        toReturn = toReturn && centersDiff[0][1]<=dYT0;
-        SERIAL_ECHOLNPAIR("dYT0 ",dYT0);
-        SERIAL_ECHOLNPAIR("centersDiff[0][1] ",centersDiff[0][1]);
-    }
+      if(dYT1 >= 0){
+          toReturn = toReturn && centersDiff[1][1]<=dYT1;
+          SERIAL_ECHOLNPAIR("dYT1 ",dYT1);
+          SERIAL_ECHOLNPAIR("centersDiff[1][1] ",centersDiff[1][1]);
+      }
 
-    if(dXT1 >= 0){
-        toReturn = toReturn && centersDiff[1][0]<=dXT1;
-        SERIAL_ECHOLNPAIR("dXT1 ",dXT1);
-        SERIAL_ECHOLNPAIR("centersDiff[1][0] ",centersDiff[1][0]);
-    }
-
-    if(dYT1 >= 0){
-        toReturn = toReturn && centersDiff[1][1]<=dYT1;
-        SERIAL_ECHOLNPAIR("dYT1 ",dYT1);
-        SERIAL_ECHOLNPAIR("centersDiff[1][1] ",centersDiff[1][1]);
-    }
-
-    return toReturn;
+        return toReturn;
     }
 
     virtual inline void setOldCenter(double** oldCenter, double** center){
-    oldCenter[0][0] = center[0][0];
-    oldCenter[0][1] = center[0][1];
-    oldCenter[1][0] = center[1][0];
-    oldCenter[1][1] = center[1][1];
+      oldCenter[0][0] = center[0][0];
+      oldCenter[0][1] = center[0][1];
+      oldCenter[1][0] = center[1][0];
+      oldCenter[1][1] = center[1][1];
 
-    SERIAL_ECHOLN("setOldCenter");
+      SERIAL_ECHOLN("setOldCenter");
     }
+
+    DiffsCalculator(){
+      SERIAL_ECHOLN("DiffsCalculator()");
+      //double** centersDiff= new double*[2];//=======
+      //centersDiff[0] = new double[2];//Left T0 ======
+      this->centersDiff = new double*[2];//''''''''''
+
+      centersDiff[0] = new double[2];//Left T0
+      this->centersDiff[1] = new double[2];//Right T1 
+    }
+
+     ~DiffsCalculator(){
+        SERIAL_ECHOLN("~DiffsCalculator()");
+        delete(centersDiff[0]);
+        delete(centersDiff[1]);
+        delete(centersDiff);
+    } 
 };
 
 class DiffsDummy : public DiffsCalculator{
   public:
     inline bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
-    SERIAL_ECHOLN("calc DUMMY");
-    return false;
+      SERIAL_ECHOLN("calc DUMMY");
+      return false;
     }
 
     inline void setOldCenter(double** oldCenter, double** center){
-    SERIAL_ECHOLN("setOldCenter DUMMY");
+      SERIAL_ECHOLN("setOldCenter DUMMY");
     }
 };
 
-void GcodeSuite::deleteArr(double **arr){
+inline void GcodeSuite::deleteArr(double **arr){
   delete(arr[0]);
   delete(arr[1]);
   delete(arr);
