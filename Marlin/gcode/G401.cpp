@@ -224,6 +224,8 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
     if (bedSafetyMovement()){
       deleteArr(center);
       if(oldCenter != NULL) deleteArr(oldCenter);
+      diffsCalc->~DiffsCalculator();
+      evalDiffs->~DiffsDummy(); 
       return NULL;
     }
 
@@ -231,6 +233,8 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
     if (piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success,!G40_moveL)) {
       deleteArr(center);
       if(oldCenter != NULL) deleteArr(oldCenter);
+      diffsCalc->~DiffsCalculator();
+      evalDiffs->~DiffsDummy(); 
       return NULL; 
     }
 
@@ -290,6 +294,8 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
         if (piezo_testing_movements_optimized(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success,!G40_moveL)) {
           deleteArr(center);
           if(oldCenter != NULL) deleteArr(oldCenter);
+          diffsCalc->~DiffsCalculator();
+          evalDiffs->~DiffsDummy(); 
           return NULL;
         }
 
