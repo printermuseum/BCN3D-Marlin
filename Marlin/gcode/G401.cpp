@@ -267,7 +267,7 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
         diffsCalc = evalDiffs;
       } else {
         if(oldCenter != NULL){
-          oldCenter[0][0] = oldCenter[0][1] = oldCenter[1][0] = oldCenter[1][1] = 0;
+          //oldCenter[0][0] = oldCenter[0][1] = oldCenter[1][0] = oldCenter[1][1] = 0;
         } else {
           oldCenter = new double*[2];
           oldCenter[0] = new double[2];//Left T0
