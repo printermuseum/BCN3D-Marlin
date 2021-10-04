@@ -82,7 +82,7 @@ class DiffsCalculator{
       this->centersDiff[1] = new double[2];//Right T1 
     }
 
-     ~DiffsCalculator(){
+    ~DiffsCalculator(){
         SERIAL_ECHOLN("~DiffsCalculator()");
         delete(centersDiff[0]);
         delete(centersDiff[1]);
