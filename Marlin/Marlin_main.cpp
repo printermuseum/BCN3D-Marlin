@@ -16577,14 +16577,14 @@ void process_parsed_command() {
         case 36: gcode_G36(); break;                              // G36: BCN3D G36 implementation
         case 37: gcode_G37(); break;                              // G37: BCN3D G37 MBL pattern
         case 40: gcode_G40(); break;
-        case 401: 
-        try{
+        case 401: gcode.G401(); break;
+        /*try{
           gcode.G401(); 
         } catch (const std::exception& ex) {
           //LOG ex
         } catch (const std::string& ex) {
           //LOG ex
-        }
+        }*/
           
         break;
         case 402: gcode_G402(); break; 

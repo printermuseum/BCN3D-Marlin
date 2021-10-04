@@ -88,6 +88,12 @@ class DiffsDummy : public DiffsCalculator{
     }
 };
 
+static void deleteArr(double **arr){
+  delete(arr[0]);
+  delete(arr[1]);
+  delete(arr);
+}
+
 /**
  * G401: 
  *
@@ -202,14 +208,18 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
 
     /*Bed safety movement*/ //Tool 1mm inside calib hole 
     if (bedSafetyMovement()){
-      deleteArr(oldCenter);
       deleteArr(center);
+      if(oldCenter != NULL) deleteArr(oldCenter);
       return NULL;
     }
 
     //Sense the 4 points in the hole
-    if (piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success,!G40_moveL)) return NULL; 
-    
+    if (piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success,!G40_moveL)) {
+      deleteArr(center);
+      if(oldCenter != NULL) deleteArr(oldCenter);
+      return NULL; 
+    }
+
     if (success) {
       if (G40_moveL) {  //T0 selected
         center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
@@ -263,7 +273,11 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
         planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(1000),active_extruder);
         planner.synchronize();
         
-        if (piezo_testing_movements_optimized(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success,!G40_moveL)) return NULL;
+        if (piezo_testing_movements_optimized(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success,!G40_moveL)) {
+          deleteArr(center);
+          if(oldCenter != NULL) deleteArr(oldCenter);
+          return NULL;
+        }
 
         SERIAL_ECHOLNPAIR("ITERATION ",i+2);
         if (G40_moveL) {  //T0 selected
@@ -297,7 +311,7 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
     planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
     planner.synchronize();
 
-    deleteArr(oldCenter);
+    if(oldCenter != NULL) deleteArr(oldCenter);
     deleteArr(center);
   }
 
@@ -406,10 +420,4 @@ inline bool GcodeSuite::bedSafetyMovement() {
   endstops.enable(false);
   G40_raisingBedSafely = false;
   return false;
-}
-
-static void deleteArr(double **arr){
-  delete(arr[0]);
-  delete(arr[1]);
-  delete(arr);
 }
