@@ -66,6 +66,7 @@ class GcodeSuite {
     static double** gcode_G40_CCF(float xPos, float yPos, float speed, int iter, float dXT0, float dYT0, float dXT1, float dYT1);
     static bool piezo_testing_movements_optimized(double xPosLeft, double yPosLeft, double xPosRight, double yPosRight, AxisEnum currentAxis, double* points, bool* success, bool rightTool);
     static bool bedSafetyMovement();
+    static void deleteArr(double **arr);
 };
 
 extern GcodeSuite gcode;

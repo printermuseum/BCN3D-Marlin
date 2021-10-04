@@ -201,7 +201,11 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
     planner.synchronize();
 
     /*Bed safety movement*/ //Tool 1mm inside calib hole 
-    if (bedSafetyMovement()) return NULL;
+    if (bedSafetyMovement()){
+      deleteArr(oldCenter);
+      deleteArr(center);
+      return NULL;
+    }
 
     //Sense the 4 points in the hole
     if (piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success,!G40_moveL)) return NULL; 
@@ -234,9 +238,13 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
       if(!(dXT0>0 || dYT0>0 || dXT1>0 || dYT1>0)){//NO DIFFS PARAMETERS SET
         diffsCalc = evalDiffs;
       } else {
-        oldCenter = new double*[2];
-        oldCenter[0] = new double[2];//Left T0
-        oldCenter[1] = new double[2];//Right T1
+        if(oldCenter != NULL){
+          oldCenter[0][0] = oldCenter[0][1] = oldCenter[1][0] = oldCenter[1][1] = 0;
+        } else {
+          oldCenter = new double*[2];
+          oldCenter[0] = new double[2];//Left T0
+          oldCenter[1] = new double[2];//Right T1
+        }
       }
 
       for(int i=0;i<iter && success && !exit;i++){
@@ -289,6 +297,8 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
     planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
     planner.synchronize();
 
+    deleteArr(oldCenter);
+    deleteArr(center);
   }
 
   //Calculate & save offset and final logs
@@ -396,4 +406,10 @@ inline bool GcodeSuite::bedSafetyMovement() {
   endstops.enable(false);
   G40_raisingBedSafely = false;
   return false;
+}
+
+static void deleteArr(double **arr){
+  delete(arr[0]);
+  delete(arr[1]);
+  delete(arr);
 }
