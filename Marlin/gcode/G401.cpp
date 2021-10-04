@@ -88,7 +88,7 @@ class DiffsDummy : public DiffsCalculator{
     }
 };
 
-static void deleteArr(double **arr){
+void GcodeSuite::deleteArr(double **arr){
   delete(arr[0]);
   delete(arr[1]);
   delete(arr);
