@@ -266,9 +266,7 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
       if(!(dXT0>0 || dYT0>0 || dXT1>0 || dYT1>0)){//NO DIFFS PARAMETERS SET
         diffsCalc = evalDiffs;
       } else {
-        if(oldCenter != NULL){
-          //oldCenter[0][0] = oldCenter[0][1] = oldCenter[1][0] = oldCenter[1][1] = 0;
-        } else {
+        if(oldCenter == NULL){
           oldCenter = new double*[2];
           oldCenter[0] = new double[2];//Left T0
           oldCenter[1] = new double[2];//Right T1
@@ -348,8 +346,7 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
   hotend_offset[Y_AXIS][1] += yOffset + piezoYoffset;
   SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
   SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
-  if (xOffset < -5 || xOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
-  if (yOffset < -5 || yOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+
 
   //Memory disallocation
   if(oldCenter != NULL) deleteArr(oldCenter);
@@ -357,11 +354,14 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
   diffsCalc->~DiffsCalculator();
   evalDiffs->~DiffsDummy(); 
 
-  current_position[X_AXIS] = hotend_offset[X_AXIS][1];
-  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-  planner.synchronize();
+  //Home X 
+  home_axis_from_code(true, false, false);
 
-  SERIAL_ECHOLN("XYCalibration: noError");
+  if (xOffset < -5 || xOffset > 5) {
+    SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+  } else if (yOffset < -5 || yOffset > 5) {
+    SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+  } else SERIAL_ECHOLN("XYCalibration: noError");
 
   return center;
 }
