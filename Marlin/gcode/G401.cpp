@@ -341,12 +341,11 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
   double xOffset, yOffset;
   xOffset = midCenter[0];
   yOffset = midCenter[1];
-  
+
   hotend_offset[X_AXIS][1] += xOffset + piezoXoffset;
   hotend_offset[Y_AXIS][1] += yOffset + piezoYoffset;
   SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
   SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
-
 
   //Memory disallocation
   if(oldCenter != NULL) deleteArr(oldCenter);
@@ -355,7 +354,10 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
   evalDiffs->~DiffsDummy(); 
 
   //Home X 
-  home_axis_from_code(true, false, false);
+  endstops.enable(true);
+  current_position[X_AXIS] = hotend_offset[X_AXIS][1]-(xOffset + piezoXoffset);
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
 
   if (xOffset < -5 || xOffset > 5) {
     SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
