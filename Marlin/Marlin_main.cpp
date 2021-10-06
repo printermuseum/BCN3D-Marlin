@@ -271,6 +271,7 @@
 #include "duration_t.h"
 #include "types.h"
 #include "parser.h"
+#include "gcode/gcode.h"
 
 #if ENABLED(AUTO_POWER_CONTROL)
   #include "power.h"
@@ -374,7 +375,8 @@
        G40_raisingBedFailed = false,
        G40_moveL = true,
        G293_move = false,
-       G293_endstop_hit = false;
+       G293_endstop_hit = false,
+       G30_move = false;
 #endif
 
 #if ENABLED(AUTO_BED_LEVELING_UBL)
@@ -623,8 +625,8 @@ static bool relative_mode_before_pause = false;
 #endif
 
 //Bed size
-static float xBedSize = X_BED_SIZE;
-static float yBedSize = Y_BED_SIZE;
+float xBedSize = X_BED_SIZE;
+float yBedSize = Y_BED_SIZE;
 
 //Probe offsets
 float xProbeOffset = X_PROBE_OFFSET_FROM_EXTRUDER;
@@ -665,10 +667,10 @@ static float purge_printer_factor = PURGE_PRINTER_FACTOR;
 bool hasPiezo = false;
 
 //Piezo offset calibration sense
-static float piezoXoffset = 0;
-static float piezoYoffset = 0;
-static float piezoZ0offset = 0;
-static float piezoZ1offset = 0;
+float piezoXoffset = 0;
+float piezoYoffset = 0;
+float piezoZ0offset = 0;
+float piezoZ1offset = 0;
 
 #endif
 
@@ -4725,13 +4727,6 @@ inline void gcode_G28(const bool always_home_all) {
 	//}
     set_destination_from_current();
 
-    #if defined(BCN3D_MOD)  //retract if machine variant is piezo to avoid having filament end nozzle
-      if ((homeZ || home_all) && hasPiezo) {
-        current_position[E_AXIS]-=15;
-	      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(250),0);// Retract
-      }
-    #endif
-
     #if Z_HOME_DIR > 0  // If homing away from BED do Z first
 
       if (home_all || homeZ) homeaxis(Z_AXIS);
@@ -4857,13 +4852,6 @@ inline void gcode_G28(const bool always_home_all) {
   #endif
 
   clean_up_after_endstop_or_probe_move();
-
-  #if defined(BCN3D_MOD)  //retract if machine variant is piezo to avoid having filament end nozzle
-  if ((homeZ || home_all) && hasPiezo) {
-    current_position[E_AXIS]+=15;
-    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(250),0);// Purge previous retract
-  }
-  #endif
 
   // Restore the active tool after homing
   #if HOTENDS > 1 && (DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE))
@@ -6301,6 +6289,8 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
    *   E   Engage the probe for each probe (default 1)
    */
   inline void gcode_G30() {
+
+    G30_move = true; //Disables T0 Z sensing and enables T1 Z sensing
     
     #if defined(BCN3D_MOD)
      
@@ -6353,6 +6343,8 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
     report_current_position();
 
     if (!zFailed) SERIAL_ECHOLN("ZCalibration: noError"); 
+
+    G30_move = false;
 
   }
 
@@ -9299,230 +9291,292 @@ inline void gcode_G37() { //BCN3D G37 pattern
 
 }
 
-  static bool G40_run_probe(float xPos, float yPos) {
+inline bool G40_run_probe(float xPos, float yPos) {
 
-    bool G40_pass_fail = false;
+  bool G40_pass_fail = false;
+  #if MULTIPLE_PROBING > 1
+    // Get direction of move and retract
+    float retract_mm[XYZ];
+    LOOP_XYZ(i) {
+      float dist = destination[i] - current_position[i];
+      retract_mm[i] = ABS(dist) < G38_MINIMUM_MOVE ? 0 : home_bump_mm((AxisEnum)i) * (dist > 0 ? -1 : 1);
+    }
+  #endif
+  // Wait piezo sensor idle
+  safe_delay(750);
+  // Move until destination reached or target hit
+  planner.synchronize();
+  endstops.enable(true);
+  G40_move = true;
+  G40_endstop_hit = false;
+  //prepare_move_to_destination();
+  planner.buffer_line(destination[X_AXIS],destination[Y_AXIS],destination[Z_AXIS],current_position[E_AXIS],feedrate_mm_s,active_extruder);
+  planner.synchronize();
+  G40_move = false;
+
+  endstops.hit_on_purpose();
+  set_current_from_steppers_for_axis(ALL_AXES);
+  SYNC_PLAN_POSITION_KINEMATIC();
+
+  if (G40_endstop_hit) {
+
+    G40_pass_fail = true;
+
     #if MULTIPLE_PROBING > 1
-      // Get direction of move and retract
-      float retract_mm[XYZ];
-      LOOP_XYZ(i) {
-        float dist = destination[i] - current_position[i];
-        retract_mm[i] = ABS(dist) < G38_MINIMUM_MOVE ? 0 : home_bump_mm((AxisEnum)i) * (dist > 0 ? -1 : 1);
-      }
+      // Move away by the retract distance
+      set_destination_from_current();
+      LOOP_XYZ(i) destination[i] += retract_mm[i];
+      
+      endstops.enable(false);
+      //prepare_move_to_destination();
+      planner.buffer_line(xPos, yPos, destination[Z_AXIS],current_position[E_AXIS],feedrate_mm_s,active_extruder);
+
+      // Bump the target more slowly
+      LOOP_XYZ(i) destination[i] -= retract_mm[i] * 2;
+      // Wait piezo sensor idle
+      safe_delay(2000);
+      planner.synchronize();
+      endstops.enable(true);
+      G40_move = true;
+      //prepare_move_to_destination();
+      planner.buffer_line(destination[X_AXIS],destination[Y_AXIS],destination[Z_AXIS],current_position[E_AXIS],feedrate_mm_s,active_extruder);
+      planner.synchronize();
+      G40_move = false;
+
+      set_current_from_steppers_for_axis(ALL_AXES);
+      SYNC_PLAN_POSITION_KINEMATIC();
     #endif
-    // Wait piezo sensor idle
-    safe_delay(750);
-    // Move until destination reached or target hit
+  } 
+
+  endstops.hit_on_purpose();
+  endstops.not_homing();
+  return G40_pass_fail;
+}
+
+inline void gcode_G40_classic(float xPos, float yPos, float speed) {
+  //Go to prove coords.    
+  
+  hotend_offset[X_AXIS][1] = xBedSize > 210 ? 469.5 : 256.6;
+  hotend_offset[Y_AXIS][1] = 0;
+  bool success = true;
+  double points[8] = {0};
+
+  feedrate_mm_s = speed;
+  AxisEnum currentAxis = X_AXIS;
+  current_position[X_AXIS] = xPos;
+  current_position[Y_AXIS] = yPos;
+  G40_moveL = true;
+  tool_change(0);
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+  
+  
+  /*Bed safety movement*/
+  safe_delay(2000);
+  endstops.enable(true);
+  G40_raisingBedSafely = true;
+
+  current_position[Z_AXIS] = -1;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+  destination[Z_AXIS] = -1;
+
+  if (G40_raisingBedFailed == true) {
+    endstops.enable(false);
+    current_position[Z_AXIS] = 38;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
     planner.synchronize();
-    endstops.enable(true);
-    G40_move = true;
-    G40_endstop_hit = false;
-    //prepare_move_to_destination();
-    planner.buffer_line(destination[X_AXIS],destination[Y_AXIS],destination[Z_AXIS],current_position[E_AXIS],feedrate_mm_s,active_extruder);
-    planner.synchronize();
-    G40_move = false;
-
-    endstops.hit_on_purpose();
-    set_current_from_steppers_for_axis(ALL_AXES);
-    SYNC_PLAN_POSITION_KINEMATIC();
-
-    if (G40_endstop_hit) {
-
-      G40_pass_fail = true;
-
-      #if MULTIPLE_PROBING > 1
-        // Move away by the retract distance
-        set_destination_from_current();
-        LOOP_XYZ(i) destination[i] += retract_mm[i];
-        
-        endstops.enable(false);
-        //prepare_move_to_destination();
-        planner.buffer_line(xPos, yPos, destination[Z_AXIS],current_position[E_AXIS],feedrate_mm_s,active_extruder);
-
-        // Bump the target more slowly
-        LOOP_XYZ(i) destination[i] -= retract_mm[i] * 2;
-        // Wait piezo sensor idle
-        safe_delay(2000);
-        planner.synchronize();
-        endstops.enable(true);
-        G40_move = true;
-        //prepare_move_to_destination();
-        planner.buffer_line(destination[X_AXIS],destination[Y_AXIS],destination[Z_AXIS],current_position[E_AXIS],feedrate_mm_s,active_extruder);
-        planner.synchronize();
-        G40_move = false;
-
-        set_current_from_steppers_for_axis(ALL_AXES);
-        SYNC_PLAN_POSITION_KINEMATIC();
-      #endif
-    } 
-
-    endstops.hit_on_purpose();
-    endstops.not_homing();
-    return G40_pass_fail;
+    G40_raisingBedSafely = false; 
+    G40_raisingBedFailed = false;
+    SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed"); 
+    return;
   }
 
-  /**
-   * X-Y autocalibration
-   */
-  inline void gcode_G40() {
-    //Go to prove coords.    
-    
-    hotend_offset[X_AXIS][1] = xBedSize > 210 ? 469.5 : 256.6;
-    hotend_offset[Y_AXIS][1] = 0;
-    bool success = true;
-    G40_moveL = true;
-    double points[8] = {0};
-    float xPos = parser.floatval('X');
-    float yPos = parser.floatval('Y');
-    feedrate_mm_s = 5;
-    AxisEnum currentAxis = X_AXIS;
-    current_position[X_AXIS] = xPos;
-    current_position[Y_AXIS] = yPos;
-    tool_change(0);
-    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-    planner.synchronize();
-    
-    
-    /*Bed safety movement*/
-    safe_delay(2000);
-    endstops.enable(true);
-    G40_raisingBedSafely = true;
+  endstops.enable(false);
+  G40_raisingBedSafely = false;
 
-    current_position[Z_AXIS] = -1;
-    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-    planner.synchronize();
-    destination[Z_AXIS] = -1;
+  /*Bed safety movement finish*/
 
-    if (G40_raisingBedFailed == true) {
+  for (uint8_t i = 0; i < 8; i++) {
+  
+    if (i == 4) {//TOOL CHANGE
+      current_position[Z_AXIS] = 5;
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+      planner.synchronize();
+      tool_change(active_extruder == 0 ? 1 : 0);
+      G40_moveL = false;
+      current_position[X_AXIS] = xPos;
+      current_position[Y_AXIS] = yPos;
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+      planner.synchronize();
+
+      /*Bed safety movement*/
+      safe_delay(2000);
+      endstops.enable(true);
+      G40_raisingBedSafely = true;
+
+      current_position[Z_AXIS] = -1;
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+      planner.synchronize();
+      destination[Z_AXIS] = -1;
+
+      if (G40_raisingBedFailed == true) {
+        endstops.enable(false);
+        current_position[Z_AXIS] = 45;
+        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+        planner.synchronize();
+        G40_raisingBedSafely = false; 
+        G40_raisingBedFailed = false; 
+        SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed"); 
+        return;
+      }
+
+      endstops.enable(false);
+      G40_raisingBedSafely = false;
+
+      /*Bed safety movement finish*/
+
+      current_position[X_AXIS] = xPos;
+      current_position[Y_AXIS] = yPos;
+      current_position[Z_AXIS] = -1;
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+      planner.synchronize();
+    } else {
+
+      current_position[X_AXIS] = xPos;
+      current_position[Y_AXIS] = yPos;
+      current_position[Z_AXIS] = -1;
+      
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], feedrate_mm_s,active_extruder);
+      planner.synchronize();
+    }
+    destination[X_AXIS] = xPos;
+    destination[Y_AXIS] = yPos;
+
+    //TODO: improve "magic numbers" below
+    if (i % 2 == 0) {
+      if (i != 0) currentAxis = currentAxis == X_AXIS ? Y_AXIS : X_AXIS;
+      destination[currentAxis] += 7.5;          
+    } else {
+      destination[currentAxis] -= 7.5;  
+    }
+
+    setup_for_endstop_or_probe_move();
+
+    // If G40 fails throw an error
+    if (!G40_run_probe(xPos, yPos)) {
+      success = false;
       endstops.enable(false);
       current_position[Z_AXIS] = 38;
       planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
       planner.synchronize();
-      G40_raisingBedSafely = false; 
-      G40_raisingBedFailed = false;
-      SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed"); 
+      SERIAL_ERROR_START();
+      SERIAL_ERRORLNPGM("XYCalibration: missedSignal");
       return;
+    } else {
+      points[i] = current_position[currentAxis];
     }
-
-    endstops.enable(false);
-    G40_raisingBedSafely = false;
-
-    /*Bed safety movement finish*/
-
-    for (uint8_t i = 0; i < 8; i++) {
-    
-      if (i == 4) {
-        current_position[Z_AXIS] = 5;
-        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-        planner.synchronize();
-        tool_change(active_extruder == 0 ? 1 : 0);
-        G40_moveL = false;
-        current_position[X_AXIS] = xPos;
-        current_position[Y_AXIS] = yPos;
-        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-        planner.synchronize();
-
-        /*Bed safety movement*/
-        safe_delay(2000);
-        endstops.enable(true);
-        G40_raisingBedSafely = true;
-
-        current_position[Z_AXIS] = -1;
-        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-        planner.synchronize();
-        destination[Z_AXIS] = -1;
-
-        if (G40_raisingBedFailed == true) {
-          endstops.enable(false);
-          current_position[Z_AXIS] = 45;
-          planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-          planner.synchronize();
-          G40_raisingBedSafely = false; 
-          G40_raisingBedFailed = false; 
-          SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed"); 
-          return;
-        }
-
-        endstops.enable(false);
-        G40_raisingBedSafely = false;
-
-        /*Bed safety movement finish*/
-
-        current_position[X_AXIS] = xPos;
-        current_position[Y_AXIS] = yPos;
-        current_position[Z_AXIS] = -1;
-        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-        planner.synchronize();
-      } else {
-
-        current_position[X_AXIS] = xPos;
-        current_position[Y_AXIS] = yPos;
-        current_position[Z_AXIS] = -1;
-        
-        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], feedrate_mm_s,active_extruder);
-        planner.synchronize();
-      }
-      destination[X_AXIS] = xPos;
-      destination[Y_AXIS] = yPos;
-
-      //TODO: improve "magic numbers" below
-      if (i % 2 == 0) {
-        if (i != 0) currentAxis = currentAxis == X_AXIS ? Y_AXIS : X_AXIS;
-        destination[currentAxis] += 7.5;          
-      } else {
-        destination[currentAxis] -= 7.5;  
-      }
-
-      setup_for_endstop_or_probe_move();
-
-      // If G40 fails throw an error
-      if (!G40_run_probe(xPos, yPos)) {
-        success = false;
-        endstops.enable(false);
-        current_position[Z_AXIS] = 38;
-        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-        planner.synchronize();
-        SERIAL_ERROR_START();
-        SERIAL_ERRORLNPGM("XYCalibration: missedSignal");
-        return;
-      } else {
-        points[i] = current_position[currentAxis];
-      }
-      clean_up_after_endstop_or_probe_move();
-    }
-
-    //Calc of offsets
-    //TODO: improve "magic numbers" below
-    if (success) {
-      double xLeft, xRight, xOffset;
-      xLeft = xPos - (points[0] + points[1]) / 2;
-      xRight = xPos - (points[4] + points[5]) / 2;
-      xOffset = xRight - xLeft;
-      
-      double yLeft, yRight, yOffset;
-      yLeft = yPos - (points[2] + points[3]) / 2;
-      yRight = yPos - (points[6] + points[7]) / 2;
-      yOffset = yRight - yLeft;
-      hotend_offset[X_AXIS][1] += xOffset + piezoXoffset;
-      hotend_offset[Y_AXIS][1] += yOffset + piezoYoffset;
-      SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
-      SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
-      if (xOffset < -5 || xOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
-      if (yOffset < -5 || yOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
-    } 
-    G40_raisingBedSafely = false; 
-
-    //If XY succeeded, give some space between extruder and bed 
-    current_position[Z_AXIS] = 10;
-    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
-    planner.synchronize();
-
-    SERIAL_ECHOLN("XYCalibration: noError"); 
-
+    clean_up_after_endstop_or_probe_move();
   }
 
+  //Calc of offsets
+  //TODO: improve "magic numbers" below
+  if (success) {
+    double xLeft, xRight, xOffset;
+    xLeft = xPos - (points[0] + points[1]) / 2;
+    xRight = xPos - (points[4] + points[5]) / 2;
+    xOffset = xRight - xLeft;
+    
+    double yLeft, yRight, yOffset;
+    yLeft = yPos - (points[2] + points[3]) / 2;
+    yRight = yPos - (points[6] + points[7]) / 2;
+    yOffset = yRight - yLeft;
+    hotend_offset[X_AXIS][1] += xOffset + piezoXoffset;
+    hotend_offset[Y_AXIS][1] += yOffset + piezoYoffset;
+    SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
+    SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
+    SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
+    SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
+    SERIAL_ECHOLNPAIR("ExtruderRight x1 rigth side: ", points[4]);
+    SERIAL_ECHOLNPAIR("ExtruderRight x2 left side: ", points[5]);
+    SERIAL_ECHOLNPAIR("ExtruderRight y1 front side: ", points[6]);
+    SERIAL_ECHOLNPAIR("ExtruderTRight y2 back side: ", points[7]);
+    SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
+    SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
+    if (xOffset < -5 || xOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+    if (yOffset < -5 || yOffset > 5) SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+  } 
+  G40_raisingBedSafely = false; 
 
-//As G40 but three iteration loop to fine tune piezo sensor offsets
+  //If XY succeeded, give some space between extruder and bed 
+  current_position[Z_AXIS] = 10;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  SERIAL_ECHOLN("XYCalibration: noError"); 
+
+}
+
+/**
+ * X-Y autocalibration
+ */
+inline void gcode_G40() {
+  float xPos = parser.floatval('X');
+  float yPos = parser.floatval('Y');
+  float speed = 5;//old feedrate_mm_s = 5;
+  
+  if(parser.seen('F')){
+    speed = parser.floatval('F');
+  }
+
+  gcode_G40_classic(xPos,yPos,speed);
+}
+
+inline void gcode_G402() { //Z Calibration variance
+  
+  bool tool = false;
+  if(parser.seen('T')){
+    tool = parser.boolval('T');
+  }
+
+  uint8_t iter = 5;
+
+  if(parser.seen('I')){
+    iter = parser.intval('I');
+  }
+
+  //Printer parameter init
+  z_safe_homing_x_point = 210;
+  z_safe_homing_y_point = 100;
+  hasPiezo = true;
+  home_axis_from_code(true, true, true);
+
+  if (!tool) {
+    //Center T0
+    G40_moveL = true;
+    tool_change(0);
+  } else {
+    //Center T1
+    G40_moveL = false;
+    tool_change(1);
+  }
+
+  SERIAL_ECHOLNPAIR("Tool Selected: ", tool);
+
+  G293_move = true;
+  for (int i = 0; i < iter; i++) {
+    current_position[X_AXIS] = 210; //Position is modified by probe_pt()
+    current_position[Y_AXIS] = 100;
+
+    SERIAL_ECHOPAIR("Tool ", tool);
+    SERIAL_ECHOLNPAIR(" num: ", i);
+
+    setup_for_endstop_or_probe_move();
+    probe_pt(current_position[X_AXIS], current_position[Y_AXIS], PROBE_PT_RAISE, 3, true, 2000);
+    clean_up_after_endstop_or_probe_move();
+  }
+  G293_move = false;  
+}
 
 inline void gcode_G41() {
   //Go to prove coords.
@@ -16523,6 +16577,8 @@ void process_parsed_command() {
         case 36: gcode_G36(); break;                              // G36: BCN3D G36 implementation
         case 37: gcode_G37(); break;                              // G37: BCN3D G37 MBL pattern
         case 40: gcode_G40(); break;
+        case 401: gcode.G401(); break;
+        case 402: gcode_G402(); break; 
         case 41: gcode_G41(); break;
       #endif
 
