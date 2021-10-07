@@ -1,0 +1,445 @@
+/**
+ * Marlin 3D Printer Firmware
+ * Copyright (c) 2020 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
+ *
+ * Based on Sprinter and grbl.
+ * Copyright (c) 2011 Camiel Gubbels / Erik van der Zalm
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ */
+
+#include "../Marlin.h"
+#include "gcode.h"
+
+class DiffsCalculator{
+  private:
+    double** centersDiff;//''''''''''
+  public:
+    virtual inline bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
+
+      centersDiff[0][0] = abs(oldCenter[0][0] - newCenter[0][0]);
+      centersDiff[0][1] = abs(oldCenter[0][1] - newCenter[0][1]);
+      centersDiff[1][0] = abs(oldCenter[1][0] - newCenter[1][0]);
+      centersDiff[1][1] = abs(oldCenter[1][1] - newCenter[1][1]);
+
+      bool toReturn = true;
+
+      if(dXT0 >= 0){
+          toReturn = toReturn && centersDiff[0][0]<=dXT0;
+          SERIAL_ECHOLNPAIR("dXT0 ",dXT0);
+          SERIAL_ECHOLNPAIR("centersDiff[0][0] ",centersDiff[0][0]);
+      }
+
+      if(dYT0 >= 0){
+          toReturn = toReturn && centersDiff[0][1]<=dYT0;
+          SERIAL_ECHOLNPAIR("dYT0 ",dYT0);
+          SERIAL_ECHOLNPAIR("centersDiff[0][1] ",centersDiff[0][1]);
+      }
+
+      if(dXT1 >= 0){
+          toReturn = toReturn && centersDiff[1][0]<=dXT1;
+          SERIAL_ECHOLNPAIR("dXT1 ",dXT1);
+          SERIAL_ECHOLNPAIR("centersDiff[1][0] ",centersDiff[1][0]);
+      }
+
+      if(dYT1 >= 0){
+          toReturn = toReturn && centersDiff[1][1]<=dYT1;
+          SERIAL_ECHOLNPAIR("dYT1 ",dYT1);
+          SERIAL_ECHOLNPAIR("centersDiff[1][1] ",centersDiff[1][1]);
+      }
+
+        return toReturn;
+    }
+
+    virtual inline void setOldCenter(double** oldCenter, double** center){
+      oldCenter[0][0] = center[0][0];
+      oldCenter[0][1] = center[0][1];
+      oldCenter[1][0] = center[1][0];
+      oldCenter[1][1] = center[1][1];
+
+      SERIAL_ECHOLN("setOldCenter");
+    }
+
+    DiffsCalculator(){
+      SERIAL_ECHOLN("DiffsCalculator()");
+      //double** centersDiff= new double*[2];//=======
+      //centersDiff[0] = new double[2];//Left T0 ======
+      this->centersDiff = new double*[2];//''''''''''
+
+      centersDiff[0] = new double[2];//Left T0
+      this->centersDiff[1] = new double[2];//Right T1 
+    }
+
+    ~DiffsCalculator(){
+        SERIAL_ECHOLN("~DiffsCalculator()");
+        delete(centersDiff[0]);
+        delete(centersDiff[1]);
+        delete(centersDiff);
+    } 
+};
+
+class DiffsDummy : public DiffsCalculator{
+  public:
+    inline bool calc(double **oldCenter, double **newCenter, float dXT0, float dYT0, float dXT1, float dYT1){
+      SERIAL_ECHOLN("calc DUMMY");
+      return false;
+    }
+
+    inline void setOldCenter(double** oldCenter, double** center){
+      SERIAL_ECHOLN("setOldCenter DUMMY");
+    }
+};
+
+inline void GcodeSuite::deleteArr(double **arr){
+  delete(arr[0]);
+  delete(arr[1]);
+  delete(arr);
+}
+
+/**
+ * G401: 
+ *
+ * Parameters
+ *
+ *  None  Home to all axes with no parameters.
+ *        With QUICK_HOME enabled XY will home together, then Z.
+ *
+ *  L<bool>   Force leveling state ON (if possible) or OFF after homing (Requires RESTORE_LEVELING_AFTER_G28 or ENABLE_LEVELING_AFTER_G28)
+ *  O         Home only if the position is not known and trusted
+ *  R<linear> Raise by n mm/inches before homing
+ *
+ * Cartesian/SCARA parameters
+ *
+ *  X   Home to the X endstop
+ *  Y   Home to the Y endstop
+ *  Z   Home to the Z endstop
+ */
+void GcodeSuite::G401() {
+  float xPos = parser.floatval('X');
+  float yPos = parser.floatval('Y');
+  float speed = 5;//old feedrate_mm_s = 5;
+  int iter = 15;
+  float dXT0=0.025, dYT0=0.025, dXT1=0.025, dYT1=0.025;
+  
+  if(parser.seen('F')){
+    speed = parser.floatval('F');
+  }
+
+  if(parser.seen('A')){
+    dXT0 = abs(parser.floatval('A'));
+  }
+
+  if(parser.seen('B')){
+    dYT0 = abs(parser.floatval('B'));
+  }
+
+  if(parser.seen('C')){
+    dXT1 = abs(parser.floatval('C'));
+  }
+
+  if(parser.seen('D')){
+    dYT1 = abs(parser.floatval('D'));
+  }
+
+  if(parser.seen('I')){
+    iter = parser.floatval('I');
+  }
+
+  gcode_G40_CCF(xPos,yPos,speed,iter,dXT0,dYT0,dXT1,dYT1);
+}
+
+inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, int iter, float dXT0, float dYT0, float dXT1, float dYT1) {
+
+  //Function parameters log
+  SERIAL_ECHOLN("GCode_G40_CCF function");
+  SERIAL_ECHOLNPAIR("xPos ", xPos);
+  SERIAL_ECHOLNPAIR("yPos ", yPos);
+  SERIAL_ECHOLNPAIR("speed ", speed);
+  SERIAL_ECHOLNPAIR("iter ", iter);
+  SERIAL_ECHOLNPAIR("dXT0 ", dXT0);
+  SERIAL_ECHOLNPAIR("dYT0 ", dYT0);
+  SERIAL_ECHOLNPAIR("dXT1 ", dXT1);
+  SERIAL_ECHOLNPAIR("dYT1 ", dYT1);
+
+  //Init variables
+  hotend_offset[X_AXIS][1] = xBedSize > 210 ? 469.5 : 256.6;
+  hotend_offset[Y_AXIS][1] = 0;
+  bool success = true;
+  double points[8] = {0};
+  double** oldCenter =  NULL;
+  feedrate_mm_s = speed;
+
+  double** center = new double*[2];
+  center[0] = new double[2];//Left T0
+  center[1] = new double[2];//Right T1
+  center[0][0] = 0.0;//Left X
+  center[0][1] = 0.0;//Left Y
+  center[1][0] = 0.0;//Right X
+  center[1][1] = 0.0;//Right Y
+
+  DiffsCalculator *diffsCalc = new DiffsCalculator();
+  DiffsDummy *evalDiffs = new DiffsDummy();
+
+  for (int8_t i=0; i<2; i++) {
+    bool exit = false;
+    //Tool Find center
+    feedrate_mm_s = speed;
+    AxisEnum currentAxis = X_AXIS;
+
+    /*planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();*/
+    
+    //Select tool and make them independent (G40_moveL is an interruption flag)
+    if (i == 0) {
+      current_position[X_AXIS] = xPos;
+      current_position[Y_AXIS] = yPos;
+      tool_change(0);
+      G40_moveL = true;
+      SERIAL_ECHOLN("Left Extruder sensing");
+    } else {
+      tool_change(1);
+      G40_moveL = false;
+      current_position[X_AXIS] = xPos;
+      current_position[Y_AXIS] = yPos;
+      SERIAL_ECHOLN("Right Extruder sensing");
+    }
+
+    //Move Tool to hole coords
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+
+    /*Bed safety movement*/ //Tool 1mm inside calib hole 
+    if (bedSafetyMovement()){
+      deleteArr(center);
+      if(oldCenter != NULL) deleteArr(oldCenter);
+      diffsCalc->~DiffsCalculator();
+      evalDiffs->~DiffsDummy(); 
+      return NULL;
+    }
+
+    //Sense the 4 points in the hole
+    if (piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success,!G40_moveL)) {
+      deleteArr(center);
+      if(oldCenter != NULL) deleteArr(oldCenter);
+      diffsCalc->~DiffsCalculator();
+      evalDiffs->~DiffsDummy(); 
+      return NULL; 
+    }
+
+    if (success) {
+      if (G40_moveL) {  //T0 selected
+        center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
+        center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
+
+        SERIAL_ECHOLN("ITERATION 1");
+        SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
+        SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
+        SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
+        SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
+        SERIAL_ECHOLNPAIR("CenterLeft X: ", center[0][0]);
+        SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
+      } else {  //T1 selected
+        center[1][0] = (points[4]-(points[4]-points[5])/2);//Right X
+        center[1][1] = (points[7]+(points[6]-points[7])/2);//Right Y
+
+        SERIAL_ECHOLN("ITERATION 0");
+        SERIAL_ECHOLNPAIR("ExtruderRight x1 rigth side: ", points[4]);
+        SERIAL_ECHOLNPAIR("ExtruderRight x2 left side: ", points[5]);
+        SERIAL_ECHOLNPAIR("ExtruderRight y1 front side: ", points[6]);
+        SERIAL_ECHOLNPAIR("ExtruderRight y2 back side: ", points[7]);
+        SERIAL_ECHOLNPAIR("CenterRight X: ", center[1][0]);
+        SERIAL_ECHOLNPAIR("CenterRight Y: ", center[1][1]);
+      }
+
+      if(!(dXT0>0 || dYT0>0 || dXT1>0 || dYT1>0)){//NO DIFFS PARAMETERS SET
+        diffsCalc = evalDiffs;
+      } else {
+        if(oldCenter == NULL){
+          oldCenter = new double*[2];
+          oldCenter[0] = new double[2];//Left T0
+          oldCenter[1] = new double[2];//Right T1
+        }
+      }
+
+      for(int i=0;i<iter && success && !exit;i++){
+        
+        diffsCalc->setOldCenter(oldCenter,center); 
+
+        //Move to new hole center
+        if (G40_moveL) {
+          current_position[X_AXIS] = center[0][0];
+          current_position[Y_AXIS] = center[0][1];
+        } else {
+          current_position[X_AXIS] = center[1][0];
+          current_position[Y_AXIS] = center[1][1];
+        }
+
+        planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(1000),active_extruder);
+        planner.synchronize();
+        
+        if (piezo_testing_movements_optimized(center[0][0],center[0][1],center[1][0],center[1][1],currentAxis,points,&success,!G40_moveL)) {
+          deleteArr(center);
+          if(oldCenter != NULL) deleteArr(oldCenter);
+          diffsCalc->~DiffsCalculator();
+          evalDiffs->~DiffsDummy(); 
+          return NULL;
+        }
+
+        SERIAL_ECHOLNPAIR("ITERATION ",i+2);
+        if (G40_moveL) {  //T0 selected
+          center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
+          center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
+
+          SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
+          SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
+          SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
+          SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
+          SERIAL_ECHOLNPAIR("CenterLeft X: ", center[0][0]);
+          SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
+        } else {  //T1 selected
+          center[1][0] = (points[4]-(points[4]-points[5])/2);//Right X
+          center[1][1] = (points[7]+(points[6]-points[7])/2);//Right Y
+
+          SERIAL_ECHOLNPAIR("ExtruderRight x1 rigth side: ", points[4]);
+          SERIAL_ECHOLNPAIR("ExtruderRight x2 left side: ", points[5]);
+          SERIAL_ECHOLNPAIR("ExtruderRight y1 front side: ", points[6]);
+          SERIAL_ECHOLNPAIR("ExtruderRight y2 back side: ", points[7]);
+          SERIAL_ECHOLNPAIR("CenterRight X: ", center[1][0]);
+          SERIAL_ECHOLNPAIR("CenterRight Y: ", center[1][1]);
+        }
+        exit = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
+      }
+    }
+    //Give some space between extruder and bed
+    G40_raisingBedSafely = false; 
+
+    current_position[Z_AXIS] = 5 + 5*i;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+  }
+
+  //Calculate & save offset and final logs
+  double midCenter[2];
+  midCenter[0] = center[0][0] - center[1][0];
+  midCenter[1] = center[0][1] - center[1][1];
+
+  SERIAL_ECHOLNPAIR("MidCenter X: ", midCenter[0]);
+  SERIAL_ECHOLNPAIR("MidCenter Y: ", midCenter[1]);
+
+  double xOffset, yOffset;
+  xOffset = midCenter[0];
+  yOffset = midCenter[1];
+
+  hotend_offset[X_AXIS][1] += xOffset + piezoXoffset;
+  hotend_offset[Y_AXIS][1] += yOffset + piezoYoffset;
+  SERIAL_ECHOLNPAIR("T1 offset X: ", hotend_offset[X_AXIS][1]);
+  SERIAL_ECHOLNPAIR("T1 offset Y: ", hotend_offset[Y_AXIS][1]);
+
+  //Memory disallocation
+  if(oldCenter != NULL) deleteArr(oldCenter);
+  deleteArr(center);
+  diffsCalc->~DiffsCalculator();
+  evalDiffs->~DiffsDummy(); 
+
+  //Home X 
+  endstops.enable(true);
+  current_position[X_AXIS] = hotend_offset[X_AXIS][1]-(xOffset + piezoXoffset);
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  if (xOffset < -5 || xOffset > 5) {
+    SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+  } else if (yOffset < -5 || yOffset > 5) {
+    SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+  } else SERIAL_ECHOLN("XYCalibration: noError");
+
+  return center;
+}
+
+inline bool GcodeSuite::piezo_testing_movements_optimized(double xPosLeft, double yPosLeft, double xPosRight, double yPosRight, AxisEnum currentAxis, double* points, bool* success, bool rightTool) {
+
+  double xPos = xPosLeft, yPos = yPosLeft;
+
+  if (rightTool) {
+    xPos = xPosRight;
+    yPos = yPosRight;
+  }
+
+  for (uint8_t i = 0; i < 4; i++) {
+    //Go to hole center
+    current_position[X_AXIS] = xPos;
+    current_position[Y_AXIS] = yPos;
+    current_position[Z_AXIS] = -1;
+    
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], feedrate_mm_s,active_extruder);
+    planner.synchronize();
+
+    destination[X_AXIS] = xPos;
+    destination[Y_AXIS] = yPos;
+
+    //Load in 'destination' the direction of the next movement
+    if (i % 2 == 0) {
+      if (i != 0) currentAxis = currentAxis == X_AXIS ? Y_AXIS : X_AXIS;
+      destination[currentAxis] += 7.5;          
+    } else {
+      destination[currentAxis] -= 7.5;  
+    }
+
+    setup_for_endstop_or_probe_move();
+
+    // If G40 fails throw an error
+    if (G40_run_probe(xPos, yPos)) {
+      points[i+rightTool*4] = current_position[currentAxis];
+    } else {
+      *success = false;
+      endstops.enable(false);
+      current_position[Z_AXIS] = 38;
+      planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+      planner.synchronize();
+      SERIAL_ERROR_START();
+      SERIAL_ERRORLNPGM("XYCalibration: missedSignal");
+      return true; //Failed
+    }
+    clean_up_after_endstop_or_probe_move();
+  }
+  G40_raisingBedSafely = false; 
+  return false; //Success
+}
+
+inline bool GcodeSuite::bedSafetyMovement() {
+  safe_delay(2000);
+  endstops.enable(true);
+  G40_raisingBedSafely = true;
+
+  current_position[Z_AXIS] = -1;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+  destination[Z_AXIS] = -1;
+
+  if (G40_raisingBedFailed == true) {
+    endstops.enable(false);
+    current_position[Z_AXIS] = 38;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+    G40_raisingBedSafely = false; 
+    G40_raisingBedFailed = false;
+    SERIAL_ERRORLNPGM("XYCalibration: bedCollapsed"); 
+    return true;
+  }
+
+  endstops.enable(false);
+  G40_raisingBedSafely = false;
+  return false;
+}
