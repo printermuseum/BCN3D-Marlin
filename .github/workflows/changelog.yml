@@ -1,0 +1,39 @@
+name: Upload Changelog
+
+on:
+  # Triggers the workflow on push or pull request events but only for the main branch
+  push:
+    branches: [ master ]
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  update_changelog:
+    # The type of runner that the job will run on
+    runs-on: ubuntu-latest
+    env:
+      REPO_NAME: Marlin
+
+    steps:
+      - uses: actions/checkout@v2
+
+      - name: Set up S3cmd cli tool
+        uses: s3-actions/s3cmd@v1.1
+        with:
+          provider: aws
+          region: 'eu-central-1'
+          access_key: ${{ secrets.S3_ACCESS_KEY }}
+          secret_key: ${{ secrets.S3_SECRET_KEY }}
+          
+      - name: Convert markdown to html
+        uses: ZacJW/markdown-html-action@1.1.0
+        with:
+          input_files: '[["changelog.md"]]'
+          output_files: '["${{ env.REPO_NAME }}.html"]'
+          packages: 'pymdown-extensions'
+          extensions: '["pymdownx.extra"]'
+          
+      - name: Upload changelog
+        run:
+          s3cmd put ${{ github.workspace }}/${{ env.REPO_NAME }}.html s3://bcn3d-changelogs/
