@@ -328,6 +328,16 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
     current_position[Z_AXIS] = 5 + 5*i;
     planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
     planner.synchronize();
+
+    if (!exit) {
+      SERIAL_ECHOLN("XYCalibration: centerNotFound");
+      //Deallocate memory
+      deleteArr(center);
+      if(oldCenter != NULL) deleteArr(oldCenter);
+      diffsCalc->~DiffsCalculator();
+      evalDiffs->~DiffsDummy(); 
+      return NULL;
+    } 
   }
 
   //Calculate & save offset and final logs
