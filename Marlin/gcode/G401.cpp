@@ -127,6 +127,28 @@ inline void GcodeSuite::deleteArr(double **arr){
  *  Z   Home to the Z endstop
  */
 void GcodeSuite::G401() {
+
+  #ifdef BCN3D_PRINT_SIMULATION
+	dwell(1000); // 4 seconds delays
+
+  for (uint8_t i = 0; i < 2; i++) {
+    for (uint8_t j = 1; j < 4+i; j++) {
+      dwell(1000); // 4 seconds delays
+      SERIAL_ECHOPAIR("T", i); SERIAL_ECHOPAIR(": ITERATION ",j); SERIAL_ECHO(" { ");
+      SERIAL_ECHOPAIR("[ExtruderLeft x1 right side: ", j);  SERIAL_ECHO("], ");
+      SERIAL_ECHOPAIR("[ExtruderLeft x2 left side: ", j +1);   SERIAL_ECHO("], ");
+      SERIAL_ECHOPAIR("[ExtruderLeft y1 front side: ", j +2);  SERIAL_ECHO("], ");
+      SERIAL_ECHOPAIR("[ExtruderLeft y2 back side: ", j +3);   SERIAL_ECHO("], ");
+      SERIAL_ECHOPAIR("[CenterLeft X: ", j +4); SERIAL_ECHO("], ");
+      SERIAL_ECHOPAIR("[CenterLeft Y: ", j +5); SERIAL_ECHOLN("] }");
+    }
+  }
+  SERIAL_ECHOLNPAIR("T1 offset X: ", 1.45);
+  SERIAL_ECHOLNPAIR("T1 offset Y: ", -2.2);
+
+	return;
+	#endif
+
   float xPos = parser.floatval('X');
   float yPos = parser.floatval('Y');
   float speed = 5;//old feedrate_mm_s = 5;
