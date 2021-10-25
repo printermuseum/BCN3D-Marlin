@@ -13756,7 +13756,6 @@ inline void gcode_M226() {
     /* Probe offsets */
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:X0=>", xProbeOffset);
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:Y0=>", yProbeOffset);
-    SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:Z0=>", zprobe_zoffset);
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:X1=>", xSecondProbeOffset);
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:Y1=>", ySecondProbeOffset);
 
@@ -16962,7 +16961,7 @@ void process_parsed_command() {
         case 504: gcode_M504(); break;                            // M504: Validate EEPROM
       #endif
       #ifdef BCN3D_MOD
-        case 505: gcode_M504(); break;                            // M505: Store settings in EEPROM and send exit code (to reset controller)
+        case 505: gcode_M505(); break;                            // M505: Store settings in EEPROM and send exit code (to reset controller)
       #endif
 
 
