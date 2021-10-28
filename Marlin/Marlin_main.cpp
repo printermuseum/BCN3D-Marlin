@@ -13756,7 +13756,6 @@ inline void gcode_M226() {
     /* Probe offsets */
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:X0=>", xProbeOffset);
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:Y0=>", yProbeOffset);
-    SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:Z0=>", zprobe_zoffset);
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:X1=>", xSecondProbeOffset);
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:Y1=>", ySecondProbeOffset);
 
@@ -14561,6 +14560,16 @@ inline void gcode_M502() {
       SERIAL_ECHO_START();
       SERIAL_ECHOLNPGM("EEPROM OK");
     }
+  }
+#endif
+
+#ifdef BCN3D_MOD
+  /**
+   * M505: Store settings in EEPROM and send exit code (to reset controller)
+   */
+  inline void gcode_M505() {
+    (void)settings.save();
+    SERIAL_ECHOLN("M505 settings saved");
   }
 #endif
 
@@ -16951,6 +16960,11 @@ void process_parsed_command() {
       #if ENABLED(EEPROM_SETTINGS)
         case 504: gcode_M504(); break;                            // M504: Validate EEPROM
       #endif
+      #ifdef BCN3D_MOD
+        case 505: gcode_M505(); break;                            // M505: Store settings in EEPROM and send exit code (to reset controller)
+      #endif
+
+
 	  
       #ifdef BCN3D_MOD
         case 535: gcode_M535(); break;							  // M535: Set Led State
