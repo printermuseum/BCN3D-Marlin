@@ -11375,7 +11375,13 @@ inline void gcode_M75() { print_job_timer.start(); }
 /**
  * M76: Pause print timer
  */
-inline void gcode_M76() { print_job_timer.pause(); }
+inline void gcode_M76() { 
+  #ifdef BCN3D_MOD
+  return;
+  #else
+  print_job_timer.pause(); 
+  #endif
+}
 
 /**
  * M77: Stop print timer
