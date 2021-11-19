@@ -8903,25 +8903,6 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
   const float x_probe_mesh_points[3] = {start_x, start_x + shift_x, start_x + shift_x*2};
   const float y_probe_mesh_points[3] = {start_y, start_y + shift_y, start_y + shift_y*2};
 
-
-	current_position[X_AXIS] += x_gap_avoid_collision_l;
-	planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_AXIS], MMM_TO_MMS(9000), 0);
-
-
-	active_extruder=1;
-	set_axis_is_at_home(X_AXIS); 
-	SERIAL_PROTOCOLLN(current_position[X_AXIS]);
-	planner.set_position_mm(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS],current_position[E_AXIS]);
-	current_position[X_AXIS]-=x_gap_avoid_collision_r;
-	planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_AXIS], MMM_TO_MMS(9000), 1);
-
-	active_extruder=0;
-	set_axis_is_at_home(X_AXIS);
-	current_position[X_AXIS]+=x_gap_avoid_collision_l;
-	planner.set_position_mm(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS],current_position[E_AXIS]); // We are now at position
-	planner.synchronize();
-
-
 	SERIAL_PROTOCOLPGM("Zvalue after home: ");
 	SERIAL_PROTOCOLLN(current_position[Z_AXIS]);
   float mesh_z_points[3][3];
@@ -11375,7 +11356,13 @@ inline void gcode_M75() { print_job_timer.start(); }
 /**
  * M76: Pause print timer
  */
-inline void gcode_M76() { print_job_timer.pause(); }
+inline void gcode_M76() { 
+  #ifdef BCN3D_MOD
+  return;
+  #else
+  print_job_timer.pause(); 
+  #endif
+}
 
 /**
  * M77: Stop print timer
@@ -13756,7 +13743,6 @@ inline void gcode_M226() {
     /* Probe offsets */
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:X0=>", xProbeOffset);
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:Y0=>", yProbeOffset);
-    SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:Z0=>", zprobe_zoffset);
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:X1=>", xSecondProbeOffset);
     SERIAL_ECHOLNPAIR("conf:positions:probesOffsets:Y1=>", ySecondProbeOffset);
 
@@ -14561,6 +14547,16 @@ inline void gcode_M502() {
       SERIAL_ECHO_START();
       SERIAL_ECHOLNPGM("EEPROM OK");
     }
+  }
+#endif
+
+#ifdef BCN3D_MOD
+  /**
+   * M505: Store settings in EEPROM and send exit code (to reset controller)
+   */
+  inline void gcode_M505() {
+    (void)settings.save();
+    SERIAL_ECHOLN("M505 settings saved");
   }
 #endif
 
@@ -16951,6 +16947,11 @@ void process_parsed_command() {
       #if ENABLED(EEPROM_SETTINGS)
         case 504: gcode_M504(); break;                            // M504: Validate EEPROM
       #endif
+      #ifdef BCN3D_MOD
+        case 505: gcode_M505(); break;                            // M505: Store settings in EEPROM and send exit code (to reset controller)
+      #endif
+
+
 	  
       #ifdef BCN3D_MOD
         case 535: gcode_M535(); break;							  // M535: Set Led State
