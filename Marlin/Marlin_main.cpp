@@ -14071,11 +14071,12 @@ inline void gcode_M303() {
 /**
  * M382: Electronics Temperature
  */
+
 inline void gcode_M382() {
-  float adcValue = analogRead();
+  float adcValue = analogRead(TEMP_ELECTRONICS); // Marlin code should never use analogRead() because it blocks execution
   float temperature = (adcValue - 0.4) / 0.0195;
   SERIAL_ECHO_START();
-  SERIAL_ECHOLNPAIR("Temperature: ", temperature);
+  // SERIAL_ECHOLNPAIR("Temperature: ", temperature);
 }
 
 /**

@@ -100,7 +100,7 @@
 
 //Layer Fans
 #define FAN_PIN			45
-#define	FAN1_PIN		6
+//#define	FAN1_PIN	6 
 /*#define PIN_A10  (64)
 #define PIN_A11  (65)
 #define PIN_A12  (66)
@@ -126,6 +126,7 @@
 #define TEMP_2_PIN		-1
 #define TEMP_BED_PIN	15//69//A15
 #define TEMP_CHAMBER_PIN 13// analoginput
+#define TEMP_ELECTRONICS 6 // ADC6, where there a temperature sensor is connected
 
 #define MLED			68//A14
 
