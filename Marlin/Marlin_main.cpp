@@ -8903,25 +8903,6 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
   const float x_probe_mesh_points[3] = {start_x, start_x + shift_x, start_x + shift_x*2};
   const float y_probe_mesh_points[3] = {start_y, start_y + shift_y, start_y + shift_y*2};
 
-
-	current_position[X_AXIS] += x_gap_avoid_collision_l;
-	planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_AXIS], MMM_TO_MMS(9000), 0);
-
-
-	active_extruder=1;
-	set_axis_is_at_home(X_AXIS); 
-	SERIAL_PROTOCOLLN(current_position[X_AXIS]);
-	planner.set_position_mm(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS],current_position[E_AXIS]);
-	current_position[X_AXIS]-=x_gap_avoid_collision_r;
-	planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_AXIS], MMM_TO_MMS(9000), 1);
-
-	active_extruder=0;
-	set_axis_is_at_home(X_AXIS);
-	current_position[X_AXIS]+=x_gap_avoid_collision_l;
-	planner.set_position_mm(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS],current_position[E_AXIS]); // We are now at position
-	planner.synchronize();
-
-
 	SERIAL_PROTOCOLPGM("Zvalue after home: ");
 	SERIAL_PROTOCOLLN(current_position[Z_AXIS]);
   float mesh_z_points[3][3];
@@ -11375,7 +11356,13 @@ inline void gcode_M75() { print_job_timer.start(); }
 /**
  * M76: Pause print timer
  */
-inline void gcode_M76() { print_job_timer.pause(); }
+inline void gcode_M76() { 
+  #ifdef BCN3D_MOD
+  return;
+  #else
+  print_job_timer.pause(); 
+  #endif
+}
 
 /**
  * M77: Stop print timer
