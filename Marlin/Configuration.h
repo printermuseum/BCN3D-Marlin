@@ -1189,8 +1189,8 @@
 #endif
 
 // Homing speeds (mm/m)
-#define HOMING_FEEDRATE_XY (90*60)
-#define HOMING_FEEDRATE_Z  (8*50)
+#define HOMING_FEEDRATE_XY (140*60)
+#define HOMING_FEEDRATE_Z  (18*50)
 
 // @section calibrate
 

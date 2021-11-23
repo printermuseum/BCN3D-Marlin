@@ -77,7 +77,7 @@
 #define Z_ENABLE_PIN	24
 
 #define SDA_PIN			20
-#define SAFE_STOP_PIN	21 // Conectar Safety Stop
+#define SAFE_STOP_PIN	42 // Conectar Safety Stop
 
 //#define Z_MIN_PIN		34
 //#define Z_MAX_PIN		-1
