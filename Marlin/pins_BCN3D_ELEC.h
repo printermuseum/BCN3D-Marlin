@@ -43,6 +43,8 @@
 
 /////////////////////////////////////////////////////
 
+/* Any pin declared in the Arduino pinout is specified as Arduino next to it */ 
+
 #define LARGE_FLASH true
 
 //BCN3D
@@ -67,16 +69,16 @@
 #define E0_ENABLE_PIN	28
 #define FIL_RUNOUT_PIN  26
 
-#define E1_STEP_PIN		57//A3
-#define E1_DIR_PIN		55//A1
-#define E1_ENABLE_PIN	56//A2
+#define E1_STEP_PIN		57//A3 (ARDUINO)
+#define E1_DIR_PIN		55//A1 (ARDUINO)
+#define E1_ENABLE_PIN	56//A2 (ARDUINO)
 #define FIL_RUNOUT2_PIN A0
 
 #define Z_STEP_PIN		25
 #define Z_DIR_PIN		23
 #define Z_ENABLE_PIN	24
 
-#define SDA_PIN			20
+#define SDA_PIN			20 // ARDUINO SDA 
 #define SAFE_STOP_PIN	42 // Conectar Safety Stop
 
 //#define Z_MIN_PIN		34
@@ -99,14 +101,14 @@
 #define PS_ON_PIN       -1
 
 //Layer Fans
-#define FAN_PIN			45
-//#define	FAN1_PIN	6 
+#define FAN_PIN	  45 // D45 (ARDUINO) --> LayerFan0
+#define	FAN1_PIN	6 // D6 (ARDUINO) --> LayerFan1
 /*#define PIN_A10  (64)
 #define PIN_A11  (65)
 #define PIN_A12  (66)
 #define PIN_A13  (67)
 */
-#define	CHAMBER_AUTO_FAN_PIN 66 // es A12
+#define	CHAMBER_AUTO_FAN_PIN 66 // es A12 (ARDUINO) 
 //#define	CHAMBER_AUTO_FAN_PIN 6 // es A13
 //RGB LEDs
 #define GREEN			11
@@ -126,7 +128,7 @@
 #define TEMP_2_PIN		-1
 #define TEMP_BED_PIN	15//69//A15
 #define TEMP_CHAMBER_PIN 13// analoginput
-#define TEMP_ELECTRONICS 6 // ADC6, where there a temperature sensor is connected
+#define TEMP_ELECTRONICS 60 // ADC6 (ARDUINO), where there a temperature sensor is connected
 
 #define MLED			68//A14
 
