@@ -13307,7 +13307,8 @@ inline void gcode_M226() {
    inline void gcode_M278() {
 	   if (parser.seen('P')) {
         hasNewElectronics = parser.boolval('P');
-        SERIAL_ECHOLNPAIR("Machine has piezo: ", hasNewElectronics);
+        door_monitor.updatePin(hasNewElectronics);
+        door_monitor.setup();
      }
    }
   /*
