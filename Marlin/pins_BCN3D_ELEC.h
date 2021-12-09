@@ -79,7 +79,7 @@
 #define Z_ENABLE_PIN	24
 
 #define SDA_PIN			20 // ARDUINO SDA 
-#define SAFE_STOP_PIN	42 // Conectar Safety Stop
+#define SAFE_STOP_PIN	42 // Conectar Safety Stop (controls Door state)
 
 //#define Z_MIN_PIN		34
 //#define Z_MAX_PIN		-1
@@ -128,7 +128,7 @@
 #define TEMP_2_PIN		-1
 #define TEMP_BED_PIN	15//69//A15
 #define TEMP_CHAMBER_PIN 13// analoginput
-#define TEMP_ELECTRONICS 60 // ADC6 (ARDUINO), where there a temperature sensor is connected
+#define TEMP_ELECTRONICS_PIN 60 // ADC6 (ARDUINO), where there a temperature sensor is connected
 
 #define MLED			68//A14
 

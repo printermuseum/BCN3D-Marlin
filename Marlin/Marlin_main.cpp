@@ -191,7 +191,6 @@
  * M355 - Set Case Light on/off and set brightness. (Requires CASE_LIGHT_PIN)
  * M380 - Activate solenoid on active extruder. (Requires EXT_SOLENOID)
  * M381 - Disable all solenoids. (Requires EXT_SOLENOID)
- * M382 - Obtain Electronics Temperature 
  * M400 - Finish all moves.
  * M401 - Deploy and activate Z probe. (Requires a probe)
  * M402 - Deactivate and stow Z probe. (Requires a probe)
@@ -9770,6 +9769,20 @@ inline void gcode_G715() {
 	}
 }
 
+inline void gcode_M534() {
+  float adcValue = analogRead(TEMP_ELECTRONICS_PIN); // This code line should be changed as Marlin code should never use analogRead() because it blocks execution
+  // float fullScale = adcValue / pow(2,10); // Arduino ADC has a resolution of 10 bits
+  float temperature = ((5.0f*float(adcValue/1024)) - 0.4f) / 0.0195f;
+  if(temperature > 100.0f) { // This blocks random nonsense cases 
+    return; 
+  }
+  else {
+    SERIAL_ECHO_START();
+    // SERIAL_ECHOLNPAIR("Voltage: ", adcValue);
+    SERIAL_ECHOLNPAIR("T Electronics: ", temperature);
+  }
+}
+
 inline void gcode_M535() {
 	if(parser.seen('S')){
 		ledStates state = static_cast<ledStates>(parser.value_byte());
@@ -14069,17 +14082,6 @@ inline void gcode_M303() {
 #endif // EXT_SOLENOID
 
 /**
- * M382: Electronics Temperature
- */
-
-inline void gcode_M382() {
-  float adcValue = analogRead(TEMP_ELECTRONICS); // Marlin code should never use analogRead() because it blocks execution
-  float temperature = (adcValue - 0.4) / 0.0195;
-  SERIAL_ECHO_START();
-  SERIAL_ECHOLNPAIR("Temperature: ", temperature);
-}
-
-/**
  * M400: Finish all moves
  */
 inline void gcode_M400() { 
@@ -16957,6 +16959,7 @@ void process_parsed_command() {
 
 	  
       #ifdef BCN3D_MOD
+        case 534: gcode_M534(); break;                // M534: Read Electronics Temperature
         case 535: gcode_M535(); break;							  // M535: Set Led State
         case 536: gcode_M536(); break;							  // M536: Report FRS and Door State
         case 537: gcode_M537(); break;							  // M537: Set led level
