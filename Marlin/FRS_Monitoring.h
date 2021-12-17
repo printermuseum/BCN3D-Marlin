@@ -44,7 +44,7 @@ class FRS_Monitoring {
 			case 1: is_out = digitalRead(FIL_RUNOUT2_PIN) == true; break;
 		}
 		
-		if(is_out){
+		if(!is_out){
 			
 			if(runout_count[extruder] <= FIL_RUNOUT_THRESHOLD) runout_count[extruder]++;
 			
