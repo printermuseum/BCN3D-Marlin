@@ -13309,6 +13309,7 @@ inline void gcode_M226() {
         hasNewElectronics = parser.boolval('P');
         door_monitor.updatePin(hasNewElectronics);
         door_monitor.setup();
+        frs_monitor.updatePins(hasNewElectronics);
      }
    }
   /*
