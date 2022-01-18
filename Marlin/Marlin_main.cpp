@@ -411,6 +411,10 @@ uint32_t tracking_lastgcode = 0;
  */
 float current_position[XYZE] = { 0 };
 
+/* This variable is set for doing an X Homing independent for each extruder.
+   The main purpose of this is in functionalities such as "Axis Manual Movement".  */
+bool axisIndependent = false; 
+
 /**
  * Cartesian Destination
  *   The destination for a move, filled in by G-code movement commands,
@@ -4689,7 +4693,10 @@ inline void gcode_G28(const bool always_home_all) {
       const uint8_t old_tool_index = active_extruder;
     #endif
     //tool_change(0, 0, true);
-	active_extruder = 0;
+	if(!axisIndependent) { /* This is done as if not there is impossible to do an X axis independent for 
+                            the right extruder as this sets the left one every time G28 X is called */ 
+    active_extruder = 0;
+  }
   #endif
 
   #if ENABLED(DUAL_X_CARRIAGE) || ENABLED(DUAL_NOZZLE_DUPLICATION_MODE)
@@ -4788,22 +4795,33 @@ inline void gcode_G28(const bool always_home_all) {
     ) {
 
       #if ENABLED(DUAL_X_CARRIAGE)
+        if (axisIndependent) { // In case each extruder has an X-axis Homing independent 
+          SERIAL_ECHOLN("M533 E1 ENTERED"); 
+          if(active_extruder == 0) { 
+            homeaxis(X_AXIS);
+          }
+          else if(active_extruder == 1) {
+            homeaxis(X_AXIS);
+          }
+        } 
+        else { // If X axis is done for both extruders 
+          // Always home the 2nd (right) extruder first
+          SERIAL_ECHOLN("M533 E0 ENTERED"); 
+          active_extruder = 1;
+          homeaxis(X_AXIS);
 
-        // Always home the 2nd (right) extruder first
-        active_extruder = 1;
-        homeaxis(X_AXIS);
+          // Remember this extruder's position for later tool change
+          inactive_extruder_x_pos = current_position[X_AXIS];
 
-        // Remember this extruder's position for later tool change
-        inactive_extruder_x_pos = current_position[X_AXIS];
+          // Home the 1st (left) extruder
+          active_extruder = 0;
+          homeaxis(X_AXIS);
 
-        // Home the 1st (left) extruder
-        active_extruder = 0;
-        homeaxis(X_AXIS);
-
-        // Consider the active extruder to be parked
-        COPY(raised_parked_position, current_position);
-        delayed_move_time = 0;
-        active_extruder_parked = true;
+          // Consider the active extruder to be parked
+          COPY(raised_parked_position, current_position);
+          delayed_move_time = 0;
+          active_extruder_parked = true;
+        }
 
       #else
 
@@ -4851,14 +4869,16 @@ inline void gcode_G28(const bool always_home_all) {
   clean_up_after_endstop_or_probe_move();
 
   // Restore the active tool after homing
-  #if HOTENDS > 1 && (DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE))
-    #if ENABLED(PARKING_EXTRUDER)
-      #define NO_FETCH false // fetch the previous toolhead
-    #else
-      #define NO_FETCH true
-    #endif
-    tool_change(old_tool_index, 0, NO_FETCH);
-  #endif
+  if(!axisIndependent) { 
+    #if HOTENDS > 1 && (DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE))
+      #if ENABLED(PARKING_EXTRUDER)
+        #define NO_FETCH false // fetch the previous toolhead
+      #else
+        #define NO_FETCH true
+      #endif
+      tool_change(old_tool_index, 0, NO_FETCH);
+    #endif 
+  }
 
   lcd_refresh();
 
@@ -5028,22 +5048,22 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
 	) {
 
 		#if ENABLED(DUAL_X_CARRIAGE)
+        // Always home the 2nd (right) extruder first
+        active_extruder = 1;
+        homeaxis(X_AXIS);
 
-		// Always home the 2nd (right) extruder first
-		active_extruder = 1;
-		homeaxis(X_AXIS);
+        // Remember this extruder's position for later tool change
+        inactive_extruder_x_pos = current_position[X_AXIS];
 
-		// Remember this extruder's position for later tool change
-		inactive_extruder_x_pos = current_position[X_AXIS];
+        // Home the 1st (left) extruder
+        active_extruder = 0;
+        homeaxis(X_AXIS);
 
-		// Home the 1st (left) extruder
-		active_extruder = 0;
-		homeaxis(X_AXIS);
-
-		// Consider the active extruder to be parked
-		COPY(raised_parked_position, current_position);
-		delayed_move_time = 0;
-		active_extruder_parked = true;
+        // Consider the active extruder to be parked
+        COPY(raised_parked_position, current_position);
+        delayed_move_time = 0;
+        active_extruder_parked = true;
+      }
 
 		#else
 
@@ -9767,6 +9787,13 @@ inline void gcode_G715() {
 	if(onFirstLayerExec) { 
 		onFirstLayerExec = false;
 	}
+}
+
+inline void gcode_M533() {
+  if (parser.seen('E')) {
+    axisIndependent = parser.boolval('E');
+    SERIAL_ECHOLNPAIR("Independent Homing X axis: ", axisIndependent);
+  }
 }
 
 inline void gcode_M534() {
@@ -16959,6 +16986,7 @@ void process_parsed_command() {
 
 	  
       #ifdef BCN3D_MOD
+        case 533: gcode_M533(); break;                // M533: Home in X axis Independent in extruders
         case 534: gcode_M534(); break;                // M534: Read Electronics Temperature
         case 535: gcode_M535(); break;							  // M535: Set Led State
         case 536: gcode_M536(); break;							  // M536: Report FRS and Door State
