@@ -413,7 +413,7 @@ float current_position[XYZE] = { 0 };
 
 /* This variable is set for doing an X Homing independent for each extruder.
    The main purpose of this is in functionalities such as "Axis Manual Movement".  */
-bool axisIndependent = false; 
+bool moveAxisManuallyEnabled = false; 
 
 /**
  * Cartesian Destination
@@ -4693,8 +4693,8 @@ inline void gcode_G28(const bool always_home_all) {
       const uint8_t old_tool_index = active_extruder;
     #endif
     //tool_change(0, 0, true);
-	if(!axisIndependent) { /* This is done as if not there is impossible to do an X axis independent for 
-                            the right extruder as this sets the left one every time G28 X is called */ 
+	if(!moveAxisManuallyEnabled) { /* This is done as if not there is impossible to do an X axis independent for 
+                                    the right extruder as this sets the left one every time G28 X is called */ 
     active_extruder = 0;
   }
   #endif
@@ -4795,7 +4795,7 @@ inline void gcode_G28(const bool always_home_all) {
     ) {
 
       #if ENABLED(DUAL_X_CARRIAGE)
-        if (axisIndependent) { // In case each extruder has an X-axis Homing independent 
+        if (moveAxisManuallyEnabled) { // In case each extruder has an X-axis Homing independent 
           SERIAL_ECHOLN("M533 E1 ENTERED"); 
           if(active_extruder == 0) { 
             homeaxis(X_AXIS);
@@ -4869,7 +4869,7 @@ inline void gcode_G28(const bool always_home_all) {
   clean_up_after_endstop_or_probe_move();
 
   // Restore the active tool after homing
-  if(!axisIndependent) { 
+  if(!moveAxisManuallyEnabled) { 
     #if HOTENDS > 1 && (DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE))
       #if ENABLED(PARKING_EXTRUDER)
         #define NO_FETCH false // fetch the previous toolhead
@@ -5048,22 +5048,21 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
 	) {
 
 		#if ENABLED(DUAL_X_CARRIAGE)
-        // Always home the 2nd (right) extruder first
-        active_extruder = 1;
-        homeaxis(X_AXIS);
+      // Always home the 2nd (right) extruder first
+      active_extruder = 1;
+      homeaxis(X_AXIS);
 
-        // Remember this extruder's position for later tool change
-        inactive_extruder_x_pos = current_position[X_AXIS];
+      // Remember this extruder's position for later tool change
+      inactive_extruder_x_pos = current_position[X_AXIS];
 
-        // Home the 1st (left) extruder
-        active_extruder = 0;
-        homeaxis(X_AXIS);
-
-        // Consider the active extruder to be parked
-        COPY(raised_parked_position, current_position);
-        delayed_move_time = 0;
-        active_extruder_parked = true;
-      }
+      // Home the 1st (left) extruder
+      active_extruder = 0;
+      homeaxis(X_AXIS);
+ 
+      // Consider the active extruder to be parked
+      COPY(raised_parked_position, current_position);
+      delayed_move_time = 0;
+      active_extruder_parked = true;
 
 		#else
 
@@ -9791,8 +9790,8 @@ inline void gcode_G715() {
 
 inline void gcode_M533() {
   if (parser.seen('E')) {
-    axisIndependent = parser.boolval('E');
-    SERIAL_ECHOLNPAIR("Independent Homing X axis: ", axisIndependent);
+    moveAxisManuallyEnabled = parser.boolval('E');
+    SERIAL_ECHOLNPAIR("Independent Homing X axis: ", moveAxisManuallyEnabled);
   }
 }
 
@@ -16038,7 +16037,7 @@ inline void invalid_extruder_error(const uint8_t e) {
         }
       }
     #endif
-
+  if (!moveAxisManuallyEnabled) {
     const float xhome = x_home_pos(active_extruder);
 	#if defined(BCN3D_MOD)
 	if ((dual_x_carriage_mode == DXC_AUTO_PARK_MODE || dual_x_carriage_mode == DXC_FULL_SIGMA_MODE)
@@ -16155,6 +16154,17 @@ inline void invalid_extruder_error(const uint8_t e) {
         DEBUG_POS("New extruder (parked)", current_position);
       }
     #endif
+  }
+  else { /* This conditional refers to when we are located on the 'MoveAxis Manually' Screen only, 
+            the rest of the cases are treated with the if-statement */
+    active_extruder = tmp_extruder;
+    set_axis_is_at_home(X_AXIS);
+
+    // New current position is the position of the activated extruder
+    current_position[X_AXIS] = inactive_extruder_x_pos;
+    // Save the inactive extruder's position (from the old current_position)
+    inactive_extruder_x_pos = destination[X_AXIS];
+  }
 
     // No extra case for HAS_ABL in DUAL_X_CARRIAGE. Does that mean they don't work together?
   }
@@ -16300,6 +16310,7 @@ void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool n
 
       feedrate_mm_s = fr_mm_s > 0.0 ? fr_mm_s : XY_PROBE_FEEDRATE_MM_S;
 
+      
       if (tmp_extruder != active_extruder) {
         if (!no_move && axis_unhomed_error()) {
           no_move = true;
@@ -16309,7 +16320,6 @@ void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool n
         }
 
         #if ENABLED(DUAL_X_CARRIAGE)
-
           #if HAS_SOFTWARE_ENDSTOPS
             // Update the X software endstops early
             active_extruder = tmp_extruder;
@@ -16322,7 +16332,7 @@ void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool n
             no_move = true;
 
           if (!no_move) set_destination_from_current();
-          dualx_tool_change(tmp_extruder, no_move); // Can modify no_move
+          dualx_tool_change(tmp_extruder, no_move); // Can modify no_move 
 
         #else // !DUAL_X_CARRIAGE
 
@@ -16363,7 +16373,7 @@ void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool n
         #if ENABLED(SWITCHING_NOZZLE)
           // The newly-selected extruder Z is actually at...
           current_position[Z_AXIS] -= zdiff;
-        #endif
+        #endif  
 
         // Tell the planner the new "current position"
         SYNC_PLAN_POSITION_KINEMATIC();
@@ -16412,7 +16422,7 @@ void tool_change(const uint8_t tmp_extruder, const float fr_mm_s/*=0.0*/, bool n
         update_software_endstops(X_AXIS);
       #endif
 
-    #else // HOTENDS <= 1
+    #else // HOTENDS <= 1 
 
       UNUSED(fr_mm_s);
       UNUSED(no_move);
