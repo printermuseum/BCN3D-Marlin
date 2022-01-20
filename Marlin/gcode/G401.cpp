@@ -127,6 +127,29 @@ inline void GcodeSuite::deleteArr(double **arr){
  *  Z   Home to the Z endstop
  */
 void GcodeSuite::G401() {
+
+  #ifdef BCN3D_PRINT_SIMULATION
+  SERIAL_ECHOLN("GCode_G40_CCF function");
+	safe_delay(1000); // 4 seconds delays
+
+  for (uint8_t i = 0; i < 2; i++) {
+    for (uint8_t j = 1; j < 4+i; j++) {
+      safe_delay(1000); // 4 seconds delays
+      SERIAL_ECHOPAIR("G401 T", i); SERIAL_ECHOPAIR(": ITERATION ",j); SERIAL_ECHO(" { ");
+      SERIAL_ECHOPAIR("[Right side: ", j);  SERIAL_ECHO("], ");
+      SERIAL_ECHOPAIR("[Left side: ", j +1);   SERIAL_ECHO("], ");
+      SERIAL_ECHOPAIR("[Front side: ", j +2);  SERIAL_ECHO("], ");
+      SERIAL_ECHOPAIR("[Back side: ", j +3);   SERIAL_ECHO("], ");
+      SERIAL_ECHOPAIR("[Center X: ", j +4); SERIAL_ECHO("], ");
+      SERIAL_ECHOPAIR("[Center Y: ", j +5); SERIAL_ECHOLN("] }");
+    }
+  }
+  SERIAL_ECHOLNPAIR("T1 offset X: ", 1.45);
+  SERIAL_ECHOLNPAIR("T1 offset Y: ", -2.2);
+
+	return;
+	#endif
+
   float xPos = parser.floatval('X');
   float yPos = parser.floatval('Y');
   float speed = 5;//old feedrate_mm_s = 5;
@@ -243,24 +266,24 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
         center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
         center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
 
-        SERIAL_ECHOLN("ITERATION 1");
-        SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
-        SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
-        SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
-        SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
-        SERIAL_ECHOLNPAIR("CenterLeft X: ", center[0][0]);
-        SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
+        SERIAL_ECHO("G401 T0: ITERATION 1 { ");
+        SERIAL_ECHOPAIR("[Right side: ", points[0]);  SERIAL_ECHO("], ");
+        SERIAL_ECHOPAIR("[Left side: ", points[1]);   SERIAL_ECHO("], ");
+        SERIAL_ECHOPAIR("[Front side: ", points[2]);  SERIAL_ECHO("], ");
+        SERIAL_ECHOPAIR("[Back side: ", points[3]);   SERIAL_ECHO("], ");
+        SERIAL_ECHOPAIR("[Center X: ", center[0][0]); SERIAL_ECHO("], ");
+        SERIAL_ECHOPAIR("[Center Y: ", center[0][1]); SERIAL_ECHOLN("] }");
       } else {  //T1 selected
         center[1][0] = (points[4]-(points[4]-points[5])/2);//Right X
         center[1][1] = (points[7]+(points[6]-points[7])/2);//Right Y
 
-        SERIAL_ECHOLN("ITERATION 0");
-        SERIAL_ECHOLNPAIR("ExtruderRight x1 rigth side: ", points[4]);
-        SERIAL_ECHOLNPAIR("ExtruderRight x2 left side: ", points[5]);
-        SERIAL_ECHOLNPAIR("ExtruderRight y1 front side: ", points[6]);
-        SERIAL_ECHOLNPAIR("ExtruderRight y2 back side: ", points[7]);
-        SERIAL_ECHOLNPAIR("CenterRight X: ", center[1][0]);
-        SERIAL_ECHOLNPAIR("CenterRight Y: ", center[1][1]);
+        SERIAL_ECHO("G401 T1: ITERATION 1 { ");
+        SERIAL_ECHOPAIR("[Rigth side: ", points[4]);  SERIAL_ECHO("], ");
+        SERIAL_ECHOPAIR("[Left side: ", points[5]);   SERIAL_ECHO("], ");
+        SERIAL_ECHOPAIR("[Front side: ", points[6]);  SERIAL_ECHO("], ");
+        SERIAL_ECHOPAIR("[Back side: ", points[7]);   SERIAL_ECHO("], ");
+        SERIAL_ECHOPAIR("[Center X: ", center[1][0]); SERIAL_ECHO("], ");
+        SERIAL_ECHOPAIR("[Center Y: ", center[1][1]); SERIAL_ECHOLN("] }");
       }
 
       if(!(dXT0>0 || dYT0>0 || dXT1>0 || dYT1>0)){//NO DIFFS PARAMETERS SET
@@ -297,27 +320,28 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
           return NULL;
         }
 
-        SERIAL_ECHOLNPAIR("ITERATION ",i+2);
         if (G40_moveL) {  //T0 selected
           center[0][0] = (points[0]-(points[0]-points[1])/2);//Left X
           center[0][1] = (points[3]+(points[2]-points[3])/2);//Left Y
 
-          SERIAL_ECHOLNPAIR("ExtruderLeft x1 right side: ", points[0]);
-          SERIAL_ECHOLNPAIR("ExtruderLeft x2 left side: ", points[1]);
-          SERIAL_ECHOLNPAIR("ExtruderLeft y1 front side: ", points[2]);
-          SERIAL_ECHOLNPAIR("ExtruderLeft y2 back side: ", points[3]);
-          SERIAL_ECHOLNPAIR("CenterLeft X: ", center[0][0]);
-          SERIAL_ECHOLNPAIR("CenterLeft Y: ", center[0][1]);
+          SERIAL_ECHOPAIR("G401 T0: ITERATION ",i+2);   SERIAL_ECHO(" { ");
+          SERIAL_ECHOPAIR("[Right side: ", points[0]);  SERIAL_ECHO("], ");
+          SERIAL_ECHOPAIR("[Left side: ", points[1]);   SERIAL_ECHO("], ");
+          SERIAL_ECHOPAIR("[Front side: ", points[2]);  SERIAL_ECHO("], ");
+          SERIAL_ECHOPAIR("[Back side: ", points[3]);   SERIAL_ECHO("], ");
+          SERIAL_ECHOPAIR("[Center X: ", center[0][0]); SERIAL_ECHO("], ");
+          SERIAL_ECHOPAIR("[Center Y: ", center[0][1]); SERIAL_ECHOLN("] }");
         } else {  //T1 selected
           center[1][0] = (points[4]-(points[4]-points[5])/2);//Right X
           center[1][1] = (points[7]+(points[6]-points[7])/2);//Right Y
 
-          SERIAL_ECHOLNPAIR("ExtruderRight x1 rigth side: ", points[4]);
-          SERIAL_ECHOLNPAIR("ExtruderRight x2 left side: ", points[5]);
-          SERIAL_ECHOLNPAIR("ExtruderRight y1 front side: ", points[6]);
-          SERIAL_ECHOLNPAIR("ExtruderRight y2 back side: ", points[7]);
-          SERIAL_ECHOLNPAIR("CenterRight X: ", center[1][0]);
-          SERIAL_ECHOLNPAIR("CenterRight Y: ", center[1][1]);
+          SERIAL_ECHOPAIR("G401 T1: ITERATION ",i+2);   SERIAL_ECHO(" { ");
+          SERIAL_ECHOPAIR("Rigth side: ", points[4]);  SERIAL_ECHO("], ");
+          SERIAL_ECHOPAIR("Left side: ", points[5]);   SERIAL_ECHO("], ");
+          SERIAL_ECHOPAIR("Front side: ", points[6]);  SERIAL_ECHO("], ");
+          SERIAL_ECHOPAIR("Back side: ", points[7]);   SERIAL_ECHO("], ");
+          SERIAL_ECHOPAIR("Center X: ", center[1][0]); SERIAL_ECHO("], ");
+          SERIAL_ECHOPAIR("Center Y: ", center[1][1]); SERIAL_ECHOLN("] }");
         }
         exit = diffsCalc->calc(oldCenter,center,dXT0,dYT0,dXT1,dYT1);
       }
@@ -328,6 +352,16 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
     current_position[Z_AXIS] = 5 + 5*i;
     planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
     planner.synchronize();
+
+    if (!exit) {
+      SERIAL_ECHOLN("XYCalibration: centerNotFound");
+      //Deallocate memory
+      deleteArr(center);
+      if(oldCenter != NULL) deleteArr(oldCenter);
+      diffsCalc->~DiffsCalculator();
+      evalDiffs->~DiffsDummy(); 
+      return NULL;
+    } 
   }
 
   //Calculate & save offset and final logs
