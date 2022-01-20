@@ -377,6 +377,13 @@
        G293_move = false,
        G293_endstop_hit = false,
        G30_move = false;
+
+  //Metal Pack:
+  bool      metalPackCleanEnabled = true;
+  uint32_t  layerCount = 0;
+  uint8_t   metalPackWipeTimes = 5,
+            metalPackCleanEachXLayers = 5;
+
 #endif
 
 #if ENABLED(AUTO_BED_LEVELING_UBL)
@@ -9094,6 +9101,18 @@ inline void gcode_M668() {
 	SERIAL_PROTOCOLLNPAIR("Last gcode line:", tracking_lastgcode);
 }
 
+inline void gcode_M670() { //BCN3D metal pack settings
+  if(!parser.seen('E') || !parser.seen('L') || !parser.seen('W')) {
+    SERIAL_ECHO_START();
+    SERIAL_ECHOLNPGM(" Parameter is missing");
+    return;
+  }
+  metalPackCleanEnabled = parser.boolval('E');
+  metalPackWipeTimes = (uint8_t)parser.floatval('W');
+  metalPackCleanEachXLayers = (uint8_t)parser.floatval('L');
+
+}
+
 inline void gcode_G36() { //BCN3D G36 pattern
   if(!parser.seen('X') || !parser.seen('Y') || !parser.seen('O') || !parser.seen('H')) {
       SERIAL_ECHO_START();
@@ -9764,12 +9783,192 @@ inline void gcode_G41() {
   #endif
 }
 
+inline void metalPackCleaningSingleMirror() {
+  //This function cleans the corresponding nozzles
+  //when printing in single or mirror mode
+
+  //Cleaning coordinates
+  const float brushLeftPositionSingle = -43;
+  const float brushLeftPositionMirror = -51.5;
+  const float brushRightPositionCommon = -23;
+  const float brushLeftPositionDual = 443;
+  const float brushRightPositionDual = 463;
+
+  //Select wipe coordinates 
+  float brushLPAux;
+  float brushRPAux;
+  //Wipe coordinates for T0
+  if (active_extruder == 0) { 
+    if (motorMode == motordriver_mode::motordefault) {
+      brushLPAux = brushLeftPositionSingle;
+    } else { //in mirror mode
+      brushLPAux = brushLeftPositionMirror;
+    }
+    brushRPAux = brushRightPositionCommon;
+  //Wipe coordinates for T1 (Epsilon, Sigma Legacy are others)
+  } else {          
+    brushLPAux = brushLeftPositionDual;
+    brushRPAux = brushRightPositionDual;
+  }
+  const float brushLeftPosition = brushLPAux;
+  const float brushRightPosition = brushRPAux;
+
+  //Save current position of T0
+  const float t0XPositionSave = current_position[X_AXIS];
+
+  //Lower platform & retract before wiping
+  current_position[E_AXIS] -= 5;
+  current_position[Z_AXIS] += 1;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  //Move T0 to left brush left position
+  current_position[X_AXIS] = brushLeftPosition;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  //5 wipes on the metal brush
+  for (uint8_t i = 0; i < metalPackWipeTimes; i++) {
+    current_position[X_AXIS] = brushLeftPosition;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+    current_position[X_AXIS] = brushRightPosition;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+  }
+
+  //Return T0 to t0XPositionSave coordinate
+  current_position[X_AXIS] = t0XPositionSave;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  //Rise platform & purge after wiping
+  current_position[E_AXIS] += 5;
+  current_position[Z_AXIS] -= 1;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+}
+
+inline void metalPackCleaningDupli() {
+  //This function cleans both nozzles with the metal brush
+  //when printing in dupli mode
+
+  //Save current position of T0
+  const float t0XPositionSave = current_position[X_AXIS];
+  //Other values
+  const float epsilonDefaultXOffset = 469.5; //Epsilon = 469.5 / Sigma legacy = 256.6
+  const float brushDistanceToXEndstop = 22; //Change this number to move the initial coordinate of the wiping of the right extruder
+  const float leftExtruderBrushLeftPosition = -43;
+  const float leftExtruderBrushRightPosition = -23;
+
+  //Lower platform & retract before wiping
+  current_position[E_AXIS] -= 5;
+  current_position[Z_AXIS] += 1;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+  SERIAL_ECHOLNPAIR("position 1 ", current_position[X_AXIS]);
+  SERIAL_ECHOLNPAIR("inactive_extruder_x_pos ", inactive_extruder_x_pos);
+
+  motorMode = motordriver_mode::motordefault;
+
+  //Move T0 to left brush left position
+  current_position[X_AXIS] = leftExtruderBrushLeftPosition;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  //Move T1 to right brush left position
+  planner.buffer_line(current_position[X_AXIS] + ((epsilonDefaultXOffset-brushDistanceToXEndstop)-(current_position[X_AXIS]+duplicate_extruder_x_offset+(t0XPositionSave-current_position[X_AXIS]))), 
+  current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_CART],
+  planner.max_feedrate_mm_s[X_AXIS], 1);
+  planner.synchronize();
+
+  //Remind T0 the position it must have (if not position will mess up)
+  planner.set_position_mm(X_AXIS, leftExtruderBrushLeftPosition);
+  planner.synchronize();
+
+  motorMode = motordriver_mode::motorduplication;
+
+  //5 wipes on the metal brush
+  for (uint8_t i = 0; i < metalPackWipeTimes; i++) {
+    current_position[X_AXIS] = leftExtruderBrushLeftPosition;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+    current_position[X_AXIS] = leftExtruderBrushRightPosition;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+  }
+
+  motorMode = motordriver_mode::motordefault;
+
+  //Return T0 to t0XPositionSave coordinate
+  current_position[X_AXIS] = t0XPositionSave;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  //Move T1 to printing position
+  planner.buffer_line(current_position[X_AXIS] + ((current_position[X_AXIS]+duplicate_extruder_x_offset)-(epsilonDefaultXOffset-brushDistanceToXEndstop+abs(leftExtruderBrushLeftPosition)+leftExtruderBrushRightPosition)), //+abs(leftExtruderBrushLeftPosition)+leftExtruderBrushRightPosition) because after brushing, it ends up this distance compared to the starting position
+  current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_CART],
+  planner.max_feedrate_mm_s[X_AXIS], 1);
+  planner.synchronize();
+
+  motorMode = motordriver_mode::motorduplication;
+
+  //Remind T0 the position it must have (if not position will mess up)
+  planner.set_position_mm(X_AXIS, t0XPositionSave);
+  planner.synchronize();
+
+  //Rise platform & purge after wiping
+  current_position[E_AXIS] += 5;
+  current_position[Z_AXIS] -= 1;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+}
 
 inline void gcode_G715() {
+
 	SERIAL_PROTOCOLLNPGM("New layer");
 	if(onFirstLayerExec) { 
 		onFirstLayerExec = false;
-	}
+    return;
+	} 
+
+  //Metal pack enabled, setted by gcode_M670()
+  if(!metalPackCleanEnabled) return;
+
+  //'S1': printing with metal 
+  //'S0': any other material
+  if(parser.seen('S')){
+    if (!parser.boolval('S')) return;
+    //The below routine is needed when printing with metal
+  }
+
+  planner.synchronize();
+
+  //Layer cleaning control:
+  layerCount ++;
+  //Dont clean on the first layer
+  if (layerCount <= 1) return;
+  //To see if we want to clean in this layer, we use integer division
+  //to search for the multiple layer
+  if (layerCount % metalPackCleanEachXLayers != 0) return;
+
+  switch (motorMode)
+  {
+  case motordriver_mode::motordefault:
+  case motordriver_mode::motormirror:
+    metalPackCleaningSingleMirror();
+    break;
+
+  case motordriver_mode::motorduplication:
+    metalPackCleaningDupli();
+    break;
+
+  default:
+    break;
+  }
+
 }
 
 inline void gcode_M535() {
@@ -16986,6 +17185,10 @@ void process_parsed_command() {
 
 	  #if defined(BCN3D_MOD)
 		case 668: gcode_M668(); break;
+	  #endif
+
+    #ifdef BCN3D_MOD
+		  case 670: gcode_M670(); break;                              // M670: Metal Pack cleaning routine settings
 	  #endif
 
       #if ENABLED(FILAMENT_LOAD_UNLOAD_GCODES)
