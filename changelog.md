@@ -37,4 +37,4 @@
 [v0.11.3]: https://github.com/BCN3D/Marlin/releases/tag/v0.11.3
 [v0.11.4]: https://github.com/BCN3D/Marlin/releases/tag/v0.11.4
 [v0.12.0]: https://github.com/BCN3D/Marlin/releases/tag/v0.12.0
-[v0.12.0]: https://github.com/BCN3D/marlin-intern/releases/tag/v0.13.0
+[v0.12.0]: https://github.com/BCN3D/Marlin/releases/tag/v0.13.0
