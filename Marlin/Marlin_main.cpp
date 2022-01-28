@@ -16158,7 +16158,7 @@ inline void invalid_extruder_error(const uint8_t e) {
   else { /* This conditional refers to when we are located on the 'MoveAxis Manually' Screen only, 
             the rest of the cases are treated with the if-statement */
     active_extruder = tmp_extruder;
-    // set_axis_is_at_home(X_AXIS);
+    set_axis_is_at_home(X_AXIS);
 
     // New current position is the position of the activated extruder
     current_position[X_AXIS] = inactive_extruder_x_pos;
