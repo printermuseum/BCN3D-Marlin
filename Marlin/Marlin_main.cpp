@@ -670,6 +670,9 @@ static float retract_printer_factor = RETRACT_PRINTER_FACTOR;
 static float retract_print_test_factor = RETRACT_PRINT_TEST_FACTOR;
 static float purge_printer_factor = PURGE_PRINTER_FACTOR;
 
+//Peripherals pinout reconfiguration
+bool hasNewElectronics = false;
+
 //Piezo endstop
 bool hasPiezo = false;
 
@@ -13498,6 +13501,17 @@ inline void gcode_M226() {
 
 #ifdef BCN3D_MOD
   /*
+	* M278: Reconfigures the pinout of the mainboard for the new electronics (Peripherals board)
+	*/
+   inline void gcode_M278() {
+	   if (parser.seen('P')) {
+        hasNewElectronics = parser.boolval('P');
+        door_monitor.updatePin(hasNewElectronics);
+        door_monitor.setup();
+        frs_monitor.updatePins(hasNewElectronics);
+     }
+   }
+  /*
 	* M279: Inverts the logic of the Z endstop pins if the machine has piezo
 	*/
    inline void gcode_M279() {
@@ -17047,6 +17061,7 @@ void process_parsed_command() {
       #endif
 
       #ifdef BCN3D_MOD
+        case 278: gcode_M278(); break;                            // M278: Reconfigure Mainboard to Peripherals board
         case 279: gcode_M279(); break;                            // M279: Z Endstop pin inversion
         case 281: gcode_M281(); break;                            // M281: Set Axis Maximum Travel
         case 282: gcode_M282(); break;                            // M282: Set bed size
