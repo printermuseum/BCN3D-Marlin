@@ -414,7 +414,7 @@ float tracking_feedrate	= 1500;
 uint32_t tracking_lastgcode = 0;
 
 /* This variable is set for doing an X Homing independent for each extruder.
-   The main purpose of this is in functionalities such as 'Axis Manual Movement' *//
+   The main purpose of this is in functionalities such as 'Axis Manual Movement' */
 bool moveAxisManuallyEnabled = false; 
 
 /**
