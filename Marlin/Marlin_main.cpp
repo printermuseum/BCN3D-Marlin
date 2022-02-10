@@ -9991,6 +9991,13 @@ inline void gcode_G715() {
 
 }
 
+inline void gcode_M533() {
+  if (parser.seen('E')) {
+    moveAxisManuallyEnabled = parser.boolval('E');
+    SERIAL_ECHOLNPAIR("Independent Homing X axis: ", moveAxisManuallyEnabled);
+  }
+}
+
 inline void gcode_M535() {
 	if(parser.seen('S')){
 		ledStates state = static_cast<ledStates>(parser.value_byte());
