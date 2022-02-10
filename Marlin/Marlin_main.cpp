@@ -16232,7 +16232,7 @@ inline void invalid_extruder_error(const uint8_t e) {
         }
       }
     #endif
-
+  if (!moveAxisManuallyEnabled) {
     const float xhome = x_home_pos(active_extruder);
 	#if defined(BCN3D_MOD)
 	if ((dual_x_carriage_mode == DXC_AUTO_PARK_MODE || dual_x_carriage_mode == DXC_FULL_SIGMA_MODE)
@@ -16349,6 +16349,17 @@ inline void invalid_extruder_error(const uint8_t e) {
         DEBUG_POS("New extruder (parked)", current_position);
       }
     #endif
+  }
+  else { /* This conditional refers to when we are located on the 'MoveAxis Manually' Screen only, 
+            the rest of the cases are treated with the if-statement */
+    active_extruder = tmp_extruder;
+    set_axis_is_at_home(X_AXIS);
+
+    // New current position is the position of the activated extruder
+    current_position[X_AXIS] = inactive_extruder_x_pos;
+    // Save the inactive extruder's position (from the old current_position)
+    inactive_extruder_x_pos = destination[X_AXIS];
+  }
 
     // No extra case for HAS_ABL in DUAL_X_CARRIAGE. Does that mean they don't work together?
   }
@@ -17180,6 +17191,7 @@ void process_parsed_command() {
 
 	  
       #ifdef BCN3D_MOD
+        case 533: gcode_M533(); break;							  // M533: Moxe Axis Manually 
         case 535: gcode_M535(); break;							  // M535: Set Led State
         case 536: gcode_M536(); break;							  // M536: Report FRS and Door State
         case 537: gcode_M537(); break;							  // M537: Set led level
