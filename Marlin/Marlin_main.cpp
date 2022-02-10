@@ -413,6 +413,10 @@ float tracking_position[XYZE] = { 0 };
 float tracking_feedrate	= 1500;
 uint32_t tracking_lastgcode = 0;
 
+/* This variable is set for doing an X Homing independent for each extruder.
+   The main purpose of this is in functionalities such as 'Axis Manual Movement' *//
+bool moveAxisManuallyEnabled = false; 
+
 /**
  * Cartesian Current Position
  *   Used to track the native machine position as moves are queued.
@@ -4699,7 +4703,10 @@ inline void gcode_G28(const bool always_home_all) {
       const uint8_t old_tool_index = active_extruder;
     #endif
     //tool_change(0, 0, true);
-	active_extruder = 0;
+    if(!moveAxisManuallyEnabled) { /* This is done as if not there is impossible to do an X axis independent
+                                      for the right extruder as this sets the left one every time G28 X is called */
+      active_extruder = 0;
+    }
   #endif
 
   #if ENABLED(DUAL_X_CARRIAGE) || ENABLED(DUAL_NOZZLE_DUPLICATION_MODE)
