@@ -1,3 +1,9 @@
+## [v0.14.0] - 2022-02-23
+
+### Changed
+- Refactored G401 serial message for triggering autocalibration telemetry.
+- Updated Marlin version to v0.14.0.
+
 ## [v0.13.0] - 2022-01-20
 ### Fixed
 - Added a routine to clean the nozzles while printing with metal filaments. This routine will lower the platform 1 mm while retracting 5 mm of filament, clean with the corresponding brush and then go back to printing position, rise the bed and purge. Available for single, dupli and mirror print modes.
@@ -37,4 +43,5 @@
 [v0.11.3]: https://github.com/BCN3D/Marlin/releases/tag/v0.11.3
 [v0.11.4]: https://github.com/BCN3D/Marlin/releases/tag/v0.11.4
 [v0.12.0]: https://github.com/BCN3D/Marlin/releases/tag/v0.12.0
-[v0.12.0]: https://github.com/BCN3D/Marlin/releases/tag/v0.13.0
+[v0.12.0]: https://github.com/BCN3D/marlin-intern/releases/tag/v0.13.0
+[v0.12.0]: https://github.com/BCN3D/marlin-intern/releases/tag/v0.14.0
