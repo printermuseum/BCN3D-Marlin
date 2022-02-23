@@ -144,6 +144,9 @@ void GcodeSuite::G401() {
       SERIAL_ECHOPAIR("[Center Y: ", j +5); SERIAL_ECHOLN("] }");
     }
   }
+  SERIAL_ECHO("G401 XY_PIEZO_CALIBRATION_OK");
+  SERIAL_ECHOPAIR(" OFFSET_X ", 1.45);
+  SERIAL_ECHOLNPAIR(" OFFSET_Y ", -2.2);
   SERIAL_ECHOLNPAIR("T1 offset X: ", 1.45);
   SERIAL_ECHOLNPAIR("T1 offset Y: ", -2.2);
 
@@ -245,6 +248,7 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
 
     /*Bed safety movement*/ //Tool 1mm inside calib hole 
     if (bedSafetyMovement()){
+      SERIAL_ECHOLN("G401 XY_PIEZO_CALIBRATION_KO");
       deleteArr(center);
       if(oldCenter != NULL) deleteArr(oldCenter);
       diffsCalc->~DiffsCalculator();
@@ -254,6 +258,7 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
 
     //Sense the 4 points in the hole
     if (piezo_testing_movements_optimized(xPos,yPos,xPos,yPos,currentAxis,points,&success,!G40_moveL)) {
+      SERIAL_ECHOLN("G401 XY_PIEZO_CALIBRATION_KO");
       deleteArr(center);
       if(oldCenter != NULL) deleteArr(oldCenter);
       diffsCalc->~DiffsCalculator();
@@ -355,6 +360,7 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
 
     if (!exit) {
       SERIAL_ECHOLN("XYCalibration: centerNotFound");
+      SERIAL_ECHOLN("G401 XY_PIEZO_CALIBRATION_KO");
       //Deallocate memory
       deleteArr(center);
       if(oldCenter != NULL) deleteArr(oldCenter);
@@ -395,9 +401,16 @@ inline double** GcodeSuite::gcode_G40_CCF(float xPos, float yPos, float speed, i
 
   if (xOffset < -5 || xOffset > 5) {
     SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
+    SERIAL_ECHOLN("G401 XY_PIEZO_CALIBRATION_KO");
   } else if (yOffset < -5 || yOffset > 5) {
     SERIAL_ERRORLNPGM("XYCalibration: offsetTooBig");
-  } else SERIAL_ECHOLN("XYCalibration: noError");
+    SERIAL_ECHOLN("G401 XY_PIEZO_CALIBRATION_KO");
+  } else {
+    SERIAL_ECHOLN("XYCalibration: noError");
+    SERIAL_ECHO("G401 XY_PIEZO_CALIBRATION_OK");
+    SERIAL_ECHOPAIR(" OFFSET_X ", hotend_offset[X_AXIS][1]);
+    SERIAL_ECHOLNPAIR(" OFFSET_Y ", hotend_offset[Y_AXIS][1]);
+  }
 
   return center;
 }
