@@ -250,6 +250,8 @@ void setup_for_endstop_or_probe_move();
 bool G40_run_probe(float xPos, float yPos);
 void clean_up_after_endstop_or_probe_move();
 
+void set_current_from_steppers_for_axis(const AxisEnum axis);
+
 #if IS_KINEMATIC
   void sync_plan_position_kinematic();
   #define SYNC_PLAN_POSITION_KINEMATIC() sync_plan_position_kinematic()

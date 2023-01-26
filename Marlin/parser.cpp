@@ -47,6 +47,7 @@ char *GCodeParser::command_ptr,
      *GCodeParser::value_ptr;
 char GCodeParser::command_letter;
 int GCodeParser::codenum;
+bool GCodeParser::nBeforeCommandFound;
 #if USE_GCODE_SUBCODES
   uint8_t GCodeParser::subcode;
 #endif
@@ -90,8 +91,11 @@ void GCodeParser::parse(char *p) {
   // Skip spaces
   while (*p == ' ') ++p;
 
+  nBeforeCommandFound=false;
+
   // Skip N[-0-9] if included in the command line
   if (*p == 'N' && NUMERIC_SIGNED(p[1])) {
+    nBeforeCommandFound=true;
     #if ENABLED(FASTER_GCODE_PARSER)
       //set('N', p + 1);     // (optional) Set the 'N' parameter value
     #endif

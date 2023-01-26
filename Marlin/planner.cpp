@@ -2690,6 +2690,11 @@ void Planner::_set_position_mm(const float &a, const float &b, const float &c
   #endif
   , const float &e
 ) {
+  /*SERIAL_ECHOLNPGM("_set_position_mm");
+  SERIAL_ECHOLNPAIR("X ",a);
+  SERIAL_ECHOLNPAIR("Y ",b);
+  SERIAL_ECHOLNPAIR("Z ",c);
+  SERIAL_ECHOLNPAIR("E ",e);*/
   #if ENABLED(DISTINCT_E_FACTORS)
     last_extruder = active_extruder;
   #endif

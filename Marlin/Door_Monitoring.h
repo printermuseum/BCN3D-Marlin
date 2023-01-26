@@ -18,6 +18,8 @@ class Door_Monitoring {
 	static void setup();
 	
 	static void report();
+
+    static void updatePin(bool hasNewElectronics);
 	
 	FORCE_INLINE static void run() {
 		
@@ -31,11 +33,12 @@ class Door_Monitoring {
 	private:
 	static uint8_t door_count;
 	static bool door_state;
+	static uint8_t safe_stop_pinout;
 
 	FORCE_INLINE static bool check() {
 		
 		// Read the sensor for the active extruder
-		bool is_out = digitalRead(SAFE_STOP_PIN) == false; 
+		bool is_out = digitalRead(safe_stop_pinout) == false; 
 		
 		if(is_out){
 			

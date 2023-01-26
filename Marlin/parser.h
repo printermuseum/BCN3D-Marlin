@@ -65,6 +65,8 @@ private:
     static char *command_args;      // Args start here, for slow scan
   #endif
 
+  static bool nBeforeCommandFound;
+
 public:
 
   // Global states for GCode-level units features
@@ -333,6 +335,8 @@ public:
   FORCE_INLINE static uint32_t ulongval(const char c, const uint32_t dval=0)  { return seenval(c) ? value_ulong()        : dval; }
   FORCE_INLINE static float    linearval(const char c, const float dval=0.0)  { return seenval(c) ? value_linear_units() : dval; }
   FORCE_INLINE static float    celsiusval(const char c, const float dval=0.0) { return seenval(c) ? value_celsius()      : dval; }
+
+  FORCE_INLINE static bool hasNBeforeCommand() {return nBeforeCommandFound;}
 
 };
 
