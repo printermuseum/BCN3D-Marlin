@@ -31,42 +31,83 @@
   mesh_bed_leveling mbl;
 
   float mesh_bed_leveling::z_offset,
-        mesh_bed_leveling::z_values[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y],
-        mesh_bed_leveling::index_to_xpos[GRID_MAX_POINTS_X],
-        mesh_bed_leveling::index_to_ypos[GRID_MAX_POINTS_Y],
         mesh_bed_leveling::mesh_x_dist,
         mesh_bed_leveling::mesh_y_dist;
 
+  float** mesh_bed_leveling::z_values = nullptr;
+  float*  mesh_bed_leveling::index_to_xpos = nullptr;
+  float*  mesh_bed_leveling::index_to_ypos = nullptr;
+  
+  uint8_t mesh_bed_leveling::max_points_x,
+          mesh_bed_leveling::max_points_y;
+
   mesh_bed_leveling::mesh_bed_leveling() {
+    // Init mesh dynamic size
+    update_mesh_dimension(GRID_MAX_POINTS_X, GRID_MAX_POINTS_Y);
+
     mesh_x_dist = MESH_X_DIST;
     mesh_y_dist = MESH_Y_DIST;
-    for (uint8_t i = 0; i < GRID_MAX_POINTS_X; ++i)
+    for (uint8_t i = 0; i < max_points_x; ++i)
       index_to_xpos[i] = MESH_MIN_X + i * (mesh_x_dist);
-    for (uint8_t i = 0; i < GRID_MAX_POINTS_Y; ++i)
+    for (uint8_t i = 0; i < max_points_y; ++i)
       index_to_ypos[i] = MESH_MIN_Y + i * (mesh_y_dist);    
     reset();
   }
 
+  void mesh_bed_leveling::update_mesh_dimension(const uint8_t xPoints, const uint8_t yPoints) {
+    // Free memory if necessary
+    if (index_to_xpos != nullptr) {
+      delete [] index_to_xpos;
+    }
+    if (index_to_ypos != nullptr) {
+      delete [] index_to_ypos;
+    }
+
+    if (z_values != nullptr) {
+      for (uint8_t i = 0; i < max_points_x; ++i) {
+        delete [] z_values[i];
+      }
+      delete [] z_values;
+    }
+
+    // Allocate new indeces and matrix
+    index_to_xpos = new float[xPoints];
+    index_to_ypos = new float[yPoints];
+
+    z_values = new float*[xPoints];
+    for (uint8_t i = 0; i < xPoints; ++i) {
+      z_values[i] = new float[yPoints];
+    }
+
+    // Set Mesh new max points (dimension in X and Y)
+    max_points_x = xPoints;
+    max_points_y = yPoints;
+  }
+
   void mesh_bed_leveling::update_mesh_bed_leveling(float max_x, float max_y) {
-    mesh_x_dist = (max_x - MESH_MIN_X) / (GRID_MAX_POINTS_X - 1);
-    mesh_y_dist = (max_y - MESH_MIN_Y) / (GRID_MAX_POINTS_Y - 1);
-    for (uint8_t i = 0; i < GRID_MAX_POINTS_X; ++i)
+    mesh_x_dist = (max_x - MESH_MIN_X) / (max_points_x - 1);
+    mesh_y_dist = (max_y - MESH_MIN_Y) / (max_points_y - 1);
+    for (uint8_t i = 0; i < max_points_x; ++i)
       index_to_xpos[i] = MESH_MIN_X + i * (mesh_x_dist);
-    for (uint8_t i = 0; i < GRID_MAX_POINTS_Y; ++i)
+    for (uint8_t i = 0; i < max_points_y; ++i)
       index_to_ypos[i] = MESH_MIN_Y + i * (mesh_y_dist);
     reset();
   }
 
   void mesh_bed_leveling::reset() {
     z_offset = 0;
-    ZERO(z_values);
+    for (uint8_t x = 0; x < max_points_x; x++) {
+      for (uint8_t y = 0; y < max_points_y; y++) {
+        z_values[x][y] = 0;
+      } 
+    }
   }
 
   void mesh_bed_leveling::report_mesh() {
-    SERIAL_PROTOCOLLNPGM("Num X,Y: " STRINGIFY(GRID_MAX_POINTS_X) "," STRINGIFY(GRID_MAX_POINTS_Y));
+    SERIAL_PROTOCOLPGM("Num X,Y: "); SERIAL_PROTOCOL((float)max_points_x); SERIAL_PROTOCOLPGM(","); SERIAL_PROTOCOLLN((float)max_points_y);
     SERIAL_PROTOCOLPGM("Z offset: "); SERIAL_PROTOCOL_F(z_offset, 5);
     SERIAL_PROTOCOLLNPGM("\nMeasured points:");
-    print_2d_array(GRID_MAX_POINTS_X, GRID_MAX_POINTS_Y, 5,
+    print_2d_array(max_points_x, max_points_y, 5,
       [](const uint8_t ix, const uint8_t iy) { return z_values[ix][iy]; }
     );
   }

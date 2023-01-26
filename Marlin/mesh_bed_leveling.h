@@ -40,11 +40,15 @@ enum MeshLevelingState : char {
 class mesh_bed_leveling {
 public:
   static float z_offset,
-               z_values[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y],
-               index_to_xpos[GRID_MAX_POINTS_X],
-               index_to_ypos[GRID_MAX_POINTS_Y],
                mesh_x_dist,
                mesh_y_dist;
+
+  static float** z_values;
+  static float*  index_to_xpos;
+  static float*  index_to_ypos;
+
+  static uint8_t max_points_x,
+                 max_points_y;
 
   mesh_bed_leveling();
 
@@ -54,19 +58,24 @@ public:
 
   static void update_mesh_bed_leveling(float max_x, float max_y);
 
+  static void update_mesh_dimension(const uint8_t xPoints, const uint8_t yPoints);
+
   FORCE_INLINE static bool has_mesh() {
-    for (uint8_t x = 0; x < GRID_MAX_POINTS_X; x++)
-      for (uint8_t y = 0; y < GRID_MAX_POINTS_Y; y++)
-        if (z_values[x][y]) return true;
+    for (uint8_t x = 0; x < max_points_x; x++)
+      for (uint8_t y = 0; y < max_points_y; y++)
+        if (z_values[x][y]) {
+          SERIAL_ECHOLNPAIR("data: ", z_values[x][y]);
+          return true;
+        } 
     return false;
   }
 
   static void set_z(const int8_t px, const int8_t py, const float &z) { z_values[px][py] = z; }
 
   static inline void zigzag(const int8_t index, int8_t &px, int8_t &py) {
-    px = index % (GRID_MAX_POINTS_X);
-    py = index / (GRID_MAX_POINTS_X);
-    if (py & 1) px = (GRID_MAX_POINTS_X - 1) - px; // Zig zag
+    px = index % (max_points_x);
+    py = index / (max_points_x);
+    if (py & 1) px = (max_points_x - 1) - px; // Zig zag
   }
 
   static void set_zigzag_z(const int8_t index, const float &z) {
@@ -77,22 +86,22 @@ public:
 
   static int8_t cell_index_x(const float &x) {
     int8_t cx = (x - (MESH_MIN_X)) * (1.0f / (mesh_x_dist));
-    return constrain(cx, 0, (GRID_MAX_POINTS_X) - 2);
+    return constrain(cx, 0, (max_points_x) - 2);
   }
 
   static int8_t cell_index_y(const float &y) {
     int8_t cy = (y - (MESH_MIN_Y)) * (1.0f / (mesh_y_dist));
-    return constrain(cy, 0, (GRID_MAX_POINTS_Y) - 2);
+    return constrain(cy, 0, (max_points_y) - 2);
   }
 
   static int8_t probe_index_x(const float &x) {
     int8_t px = (x - (MESH_MIN_X) + 0.5f * (mesh_x_dist)) * (1.0f / (mesh_x_dist));
-    return WITHIN(px, 0, GRID_MAX_POINTS_X - 1) ? px : -1;
+    return WITHIN(px, 0, max_points_x - 1) ? px : -1;
   }
 
   static int8_t probe_index_y(const float &y) {
     int8_t py = (y - (MESH_MIN_Y) + 0.5f * (mesh_y_dist)) * (1.0f / (mesh_y_dist));
-    return WITHIN(py, 0, GRID_MAX_POINTS_Y - 1) ? py : -1;
+    return WITHIN(py, 0, max_points_y - 1) ? py : -1;
   }
 
   static float calc_z0(const float &a0, const float &a1, const float &z1, const float &a2, const float &z2) {
