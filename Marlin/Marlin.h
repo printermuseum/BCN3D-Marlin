@@ -250,6 +250,8 @@ void setup_for_endstop_or_probe_move();
 bool G40_run_probe(float xPos, float yPos);
 void clean_up_after_endstop_or_probe_move();
 
+void set_current_from_steppers_for_axis(const AxisEnum axis);
+
 #if IS_KINEMATIC
   void sync_plan_position_kinematic();
   #define SYNC_PLAN_POSITION_KINEMATIC() sync_plan_position_kinematic()
@@ -539,7 +541,7 @@ void report_current_position();
     PROBE_PT_RAISE, // Raise to "between" clearance after run_z_probe
     PROBE_PT_BIG_RAISE  // Raise to big clearance after run_z_probe
   };
-  float probe_pt(const float &rx, const float &ry, const ProbePtRaise raise_after=PROBE_PT_NONE, const uint8_t verbose_level=0, const bool probe_relative=true, const uint16_t time_delay = 0);
+  float probe_pt(const float &rx, const float &ry, const ProbePtRaise raise_after=PROBE_PT_NONE, const uint8_t verbose_level=0, const bool probe_relative=true, const uint16_t time_delay = 0, const bool probe_twice = true);
   #define DEPLOY_PROBE() set_probe_deployed(true)
   #define STOW_PROBE() set_probe_deployed(false)
 #else

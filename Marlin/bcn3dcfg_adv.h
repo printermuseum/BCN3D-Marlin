@@ -100,3 +100,5 @@
 #define FANSPEED_CLASSIC // Support classic fan speed usage
 
 #define G36_LAYER_DIF 0.05
+
+#define PROBE_3_POINTS_Z_HOME false //Instead of performing a normal home, piezo machiens will sense in 3 points

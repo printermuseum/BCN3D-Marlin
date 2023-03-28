@@ -9,6 +9,7 @@ FRS_Monitoring frs_monitor;
 
 uint8_t FRS_Monitoring::runout_count[EXTRUDERS]={ 0 }; // = 0
 bool FRS_Monitoring::runout_state[EXTRUDERS]={ false, false }; // = 0
+bool FRS_Monitoring::invert_pins = false; //for new electronics Peripherals
 
 void FRS_Monitoring::setup() {
 
@@ -16,13 +17,17 @@ void FRS_Monitoring::setup() {
 
 	INIT_RUNOUT_PIN(FIL_RUNOUT_PIN);
 	INIT_RUNOUT_PIN(FIL_RUNOUT2_PIN);
-
 }
+
 void FRS_Monitoring::report(){
 	SERIAL_PROTOCOLPGM("frsID0: ");
 	SERIAL_PROTOCOL(FRS_Monitoring::runout_state[0]);
 	SERIAL_PROTOCOLPGM(" frsID1: ");
 	SERIAL_PROTOCOLLN(FRS_Monitoring::runout_state[1]);	
+}
+
+void FRS_Monitoring::updatePins(const bool hasNewElectronics) {
+	invert_pins = hasNewElectronics;
 }
 	
 

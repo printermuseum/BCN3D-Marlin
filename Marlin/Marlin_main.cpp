@@ -377,6 +377,19 @@
        G293_move = false,
        G293_endstop_hit = false,
        G30_move = false;
+
+  //Metal Pack:
+  bool      metalPackCleanEnabled = true;
+  uint32_t  layerCount = 0;
+  uint8_t   metalPackWipeTimes = 5,
+            metalPackCleanEachXLayers = 5;
+
+  // For piezo machines with mesh mapping enabled, a mesh probe will be performed before printing, this
+  // process already does a home in XYZ in cold conditions and with a cleaned nozzle (preventing blobs in
+  // the printing surface), this flag makes the next G28 in a gcode (inside the 'Start gcode' section)
+  // to be skiped. 
+  bool skip_next_home = false; 
+
 #endif
 
 #if ENABLED(AUTO_BED_LEVELING_UBL)
@@ -405,6 +418,10 @@ uint8_t marlin_debug_flags = DEBUG_NONE;
 float tracking_position[XYZE] = { 0 };
 float tracking_feedrate	= 1500;
 uint32_t tracking_lastgcode = 0;
+
+/* This variable is set for doing an X Homing independent for each extruder.
+   The main purpose of this is in functionalities such as 'Axis Manual Movement' */
+bool moveAxisManuallyEnabled = false; 
 
 /**
  * Cartesian Current Position
@@ -663,8 +680,12 @@ static float retract_printer_factor = RETRACT_PRINTER_FACTOR;
 static float retract_print_test_factor = RETRACT_PRINT_TEST_FACTOR;
 static float purge_printer_factor = PURGE_PRINTER_FACTOR;
 
+//Peripherals pinout reconfiguration
+bool hasNewElectronics = false;
+
 //Piezo endstop
 bool hasPiezo = false;
+static bool frsAndDoorSeted = false;
 
 //Piezo offset calibration sense
 float piezoXoffset = 0;
@@ -2168,6 +2189,9 @@ void clean_up_after_endstop_or_probe_move() {
                  yy = y && !TEST(axis_homed, Y_AXIS),
                  zz = z && !TEST(axis_homed, Z_AXIS);
     #endif
+
+    if (moveAxisManuallyEnabled) return true;
+
     if (xx || yy || zz) {
       SERIAL_ECHO_START();
       SERIAL_ECHOPGM(MSG_HOME " ");
@@ -2673,7 +2697,7 @@ void clean_up_after_endstop_or_probe_move() {
    *
    * @return The raw Z position where the probe was triggered
    */
-  static float run_z_probe() {
+  static float run_z_probe(const bool probe_twice) {
 
     #if ENABLED(DEBUG_LEVELING_FEATURE)
       if (DEBUGGING(LEVELING)) DEBUG_POS(">>> run_z_probe", current_position);
@@ -2684,7 +2708,9 @@ void clean_up_after_endstop_or_probe_move() {
     const float z_probe_low_point = TEST(axis_known_position, Z_AXIS) ? -zprobe_zoffset + Z_PROBE_LOW_POINT : -10.0;
 
     // Double-probing does a fast probe followed by a slow probe
-    #if MULTIPLE_PROBING == 2
+    float first_probe_z;
+
+    if (probe_twice) {
 
       // Do a first probe at the fast speed
       #if defined(BCN3D_MOD)
@@ -2701,7 +2727,7 @@ void clean_up_after_endstop_or_probe_move() {
         return NAN;
       }
 
-      float first_probe_z = current_position[Z_AXIS];
+      first_probe_z = current_position[Z_AXIS];
 
       #if ENABLED(DEBUG_LEVELING_FEATURE)
         if (DEBUGGING(LEVELING)) SERIAL_ECHOLNPAIR("1st Probe Z:", first_probe_z);
@@ -2710,19 +2736,7 @@ void clean_up_after_endstop_or_probe_move() {
       // move up to make clearance for the probe
       do_blocking_move_to_z(current_position[Z_AXIS] + Z_CLEARANCE_MULTI_PROBE, MMM_TO_MMS(Z_PROBE_SPEED_FAST));
 
-    #else
-
-      // If the nozzle is well over the travel height then
-      // move down quickly before doing the slow probe
-      float z = Z_CLEARANCE_DEPLOY_PROBE + 5.0;
-      if (zprobe_zoffset < 0) z -= zprobe_zoffset;
-
-      if (current_position[Z_AXIS] > z) {
-        // If we don't make it to the z position (i.e. the probe triggered), move up to make clearance for the probe
-        if (!do_probe_move(z, MMM_TO_MMS(Z_PROBE_SPEED_FAST)))
-          do_blocking_move_to_z(current_position[Z_AXIS] + Z_CLEARANCE_BETWEEN_PROBES, MMM_TO_MMS(Z_PROBE_SPEED_FAST));
-      }
-    #endif
+    } 
 
     #if MULTIPLE_PROBING > 2
       float probes_total = 0;
@@ -2731,7 +2745,7 @@ void clean_up_after_endstop_or_probe_move() {
 
         // move down slowly to find bed
         #if defined(BCN3D_MOD)
-        if (do_probe_move(z_probe_low_point, MMM_TO_MMS(120))) {
+        if (do_probe_move(z_probe_low_point, MMM_TO_MMS(400))) {
         #else
         if (do_probe_move(z_probe_low_point, MMM_TO_MMS(Z_PROBE_SPEED_SLOW))) {
         #endif
@@ -2766,8 +2780,13 @@ void clean_up_after_endstop_or_probe_move() {
         }
       #endif
 
+      float measured_z;
       // Return a weighted average of the fast and slow probes
-      const float measured_z = (z2 * 3.0 + first_probe_z * 2.0) * 0.2;
+      if (probe_twice) {
+        measured_z = (z2 * 3.0 + first_probe_z * 2.0) * 0.2;
+      } else {
+        measured_z = z2;
+      }
 
     #else
 
@@ -2792,7 +2811,7 @@ void clean_up_after_endstop_or_probe_move() {
    *   - Raise to the BETWEEN height
    * - Return the probed Z position
    */
-  float probe_pt(const float &rx, const float &ry, const ProbePtRaise raise_after/*=PROBE_PT_NONE*/, const uint8_t verbose_level/*=0*/, const bool probe_relative/*=true*/, const uint16_t time_delay/*=0*/) {
+  float probe_pt(const float &rx, const float &ry, const ProbePtRaise raise_after/*=PROBE_PT_NONE*/, const uint8_t verbose_level/*=0*/, const bool probe_relative/*=true*/, const uint16_t time_delay/*=0*/, const bool probe_twice/*=true*/) {
     #if ENABLED(DEBUG_LEVELING_FEATURE)
       if (DEBUGGING(LEVELING)) {
         SERIAL_ECHOPAIR(">>> probe_pt(", LOGICAL_X_POSITION(rx));
@@ -2844,11 +2863,11 @@ void clean_up_after_endstop_or_probe_move() {
 
     float measured_z = NAN;
     if (!DEPLOY_PROBE()) {
-      measured_z = run_z_probe() + zprobe_zoffset;
+      measured_z = run_z_probe(probe_twice) + zprobe_zoffset;
 
       const bool big_raise = raise_after == PROBE_PT_BIG_RAISE;
       if (big_raise || raise_after == PROBE_PT_RAISE)
-        do_blocking_move_to_z(current_position[Z_AXIS] + (big_raise ? 25 : Z_CLEARANCE_BETWEEN_PROBES), MMM_TO_MMS(Z_PROBE_SPEED_FAST));
+        do_blocking_move_to_z(current_position[Z_AXIS] + (Z_CLEARANCE_BETWEEN_PROBES), MMM_TO_MMS(Z_PROBE_SPEED_FAST));
       else if (raise_after == PROBE_PT_STOW)
         if (STOW_PROBE()) measured_z = NAN;
     }
@@ -3553,11 +3572,19 @@ static void homeaxis(const AxisEnum axis) {
     #if ENABLED(DEBUG_LEVELING_FEATURE)
       if (DEBUGGING(LEVELING)) SERIAL_ECHOLNPGM("Move Away:");
     #endif
+
     do_homing_move(axis, -bump
       #if HOMING_Z_WITH_PROBE
         , axis == Z_AXIS ? MMM_TO_MMS(Z_PROBE_SPEED_FAST) : 0.00
       #endif
     );
+
+    #if ENABLED(PROBE_3_POINTS_Z_HOME)
+    if (hasPiezo && axis == Z_AXIS) {
+      do_blocking_move_to_xy(current_position[X_AXIS], current_position[Y_AXIS]-2);
+    }
+    #endif
+
 
     // Slow move towards endstop until triggered
     #if ENABLED(DEBUG_LEVELING_FEATURE)
@@ -4536,6 +4563,26 @@ inline void gcode_G4() {
   }
 #endif
 
+inline void blob_security_z(const float xCoord, const float yCoord) {
+  do_blocking_move_to_xy(xCoord-4, yCoord);
+
+  planner.set_position_mm(current_position[X_AXIS],current_position[Y_AXIS], 400.0f, current_position[E_AXIS]);
+  safe_delay(2000);
+  endstops.enable(true);
+  G40_raisingBedSafely = true;
+
+  current_position[Z_AXIS] = -1;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  endstops.enable(false);
+  G40_raisingBedSafely = false;
+
+  current_position[Z_AXIS] = 5;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+}
+
 #if ENABLED(Z_SAFE_HOMING)
 
   inline void home_z_safely() {
@@ -4579,6 +4626,13 @@ inline void gcode_G4() {
 
       #if ENABLED(SENSORLESS_HOMING)
         safe_delay(500); // Short delay needed to settle
+      #endif
+
+      #if ENABLED(PROBE_3_POINTS_Z_HOME) 
+      // In order to clean a posible blob of material in the nozzle, a first 
+      // probe without efect will be performed (this will drop the blob in a 
+      // different place than the real Z probing coordinate)
+      if (hasPiezo) blob_security_z(destination[X_AXIS], destination[Y_AXIS]);
       #endif
 
       do_blocking_move_to_xy(destination[X_AXIS], destination[Y_AXIS]);
@@ -4629,6 +4683,8 @@ inline void gcode_G28(const bool always_home_all) {
 	dwell(4000); // 4 seconds delays
 	return;
 #endif
+
+  if (skip_next_home) return;
 
   #if ENABLED(DEBUG_LEVELING_FEATURE)
     if (DEBUGGING(LEVELING)) {
@@ -4692,7 +4748,12 @@ inline void gcode_G28(const bool always_home_all) {
       const uint8_t old_tool_index = active_extruder;
     #endif
     //tool_change(0, 0, true);
-	active_extruder = 0;
+
+    /* This is done as if not there is impossible to do an X axis independent
+    for the right extruder as this sets the left one every time G28 X is called */
+    if (!moveAxisManuallyEnabled) { 
+      active_extruder = 0;
+    }
   #endif
 
   #if ENABLED(DUAL_X_CARRIAGE) || ENABLED(DUAL_NOZZLE_DUPLICATION_MODE)
@@ -4791,22 +4852,34 @@ inline void gcode_G28(const bool always_home_all) {
     ) {
 
       #if ENABLED(DUAL_X_CARRIAGE)
+        if (moveAxisManuallyEnabled) { // In case each extruder has an X-axis Homing independent 
+          SERIAL_ECHOLN("M533 E1 ENTERED"); 
+          if(active_extruder == 0) { 
+            homeaxis(X_AXIS);
+          }
+          else if(active_extruder == 1) {
+            homeaxis(X_AXIS);
+          }
+        } 
+        else { 
+          // If X axis is done for both extruders 
+          // Always home the 2nd (right) extruder first
+          SERIAL_ECHOLN("M533 E0 ENTERED"); 
+          active_extruder = 1;
+          homeaxis(X_AXIS);
 
-        // Always home the 2nd (right) extruder first
-        active_extruder = 1;
-        homeaxis(X_AXIS);
+          // Remember this extruder's position for later tool change
+          inactive_extruder_x_pos = current_position[X_AXIS];
 
-        // Remember this extruder's position for later tool change
-        inactive_extruder_x_pos = current_position[X_AXIS];
+          // Home the 1st (left) extruder
+          active_extruder = 0;
+          homeaxis(X_AXIS);
 
-        // Home the 1st (left) extruder
-        active_extruder = 0;
-        homeaxis(X_AXIS);
-
-        // Consider the active extruder to be parked
-        COPY(raised_parked_position, current_position);
-        delayed_move_time = 0;
-        active_extruder_parked = true;
+          // Consider the active extruder to be parked
+          COPY(raised_parked_position, current_position);
+          delayed_move_time = 0;
+          active_extruder_parked = true;
+        }
 
       #else
 
@@ -4854,14 +4927,16 @@ inline void gcode_G28(const bool always_home_all) {
   clean_up_after_endstop_or_probe_move();
 
   // Restore the active tool after homing
-  #if HOTENDS > 1 && (DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE))
-    #if ENABLED(PARKING_EXTRUDER)
-      #define NO_FETCH false // fetch the previous toolhead
-    #else
-      #define NO_FETCH true
-    #endif
-    tool_change(old_tool_index, 0, NO_FETCH);
-  #endif
+  if (!moveAxisManuallyEnabled) { 
+    #if HOTENDS > 1 && (DISABLED(DELTA) || ENABLED(DELTA_HOME_TO_SAFE_ZONE))
+      #if ENABLED(PARKING_EXTRUDER)
+        #define NO_FETCH false // fetch the previous toolhead
+      #else
+        #define NO_FETCH true
+      #endif
+      tool_change(old_tool_index, 0, NO_FETCH);
+    #endif 
+  }
 
   lcd_refresh();
 
@@ -5235,7 +5310,7 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
           #endif
         }
         // If there's another point to sample, move there with optional lift.
-        if (mbl_probe_index < GRID_MAX_POINTS) {
+        if (mbl_probe_index < (mbl.max_points_x * mbl.max_points_y)) {
           #if HAS_SOFTWARE_ENDSTOPS
             // Disable software endstops to allow manual adjustment
             // If G29 is not completed, they will not be re-enabled
@@ -5276,8 +5351,8 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
       case MeshSet:
         if (parser.seenval('X')) {
           px = parser.value_int() - 1;
-          if (!WITHIN(px, 0, GRID_MAX_POINTS_X - 1)) {
-            SERIAL_PROTOCOLLNPGM("X out of range (1-" STRINGIFY(GRID_MAX_POINTS_X) ").");
+          if (!WITHIN(px, 0, mbl.max_points_x - 1)) {
+            SERIAL_PROTOCOLPGM("X out of range (1-"); SERIAL_PROTOCOL((float)mbl.max_points_x); SERIAL_PROTOCOLLN(").");
             return;
           }
         }
@@ -5288,8 +5363,8 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
 
         if (parser.seenval('Y')) {
           py = parser.value_int() - 1;
-          if (!WITHIN(py, 0, GRID_MAX_POINTS_Y - 1)) {
-            SERIAL_PROTOCOLLNPGM("Y out of range (1-" STRINGIFY(GRID_MAX_POINTS_Y) ").");
+          if (!WITHIN(py, 0, mbl.max_points_y - 1)) {
+            SERIAL_PROTOCOLPGM("Y out of range (1-"); SERIAL_PROTOCOL((float)mbl.max_points_y); SERIAL_PROTOCOLLN(").");
             return;
           }
         }
@@ -5298,9 +5373,9 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
           return;
         }
 
-        if (parser.seenval('Z'))
+        if (parser.seenval('Z')){
           mbl.z_values[px][py] = parser.value_linear_units();
-        else {
+        } else {
           SERIAL_CHAR('Z'); echo_not_entered();
           return;
         }
@@ -5322,8 +5397,8 @@ void home_axis_from_code(bool x_c, bool y_c, bool z_c){
     } // switch (state)
 
     if (state == MeshNext) {
-      SERIAL_PROTOCOLPAIR("MBL G29 point ", MIN(mbl_probe_index, GRID_MAX_POINTS));
-      SERIAL_PROTOCOLLNPAIR(" of ", int(GRID_MAX_POINTS));
+      SERIAL_PROTOCOLPAIR("MBL G29 point ", MIN(mbl_probe_index, (mbl.max_points_x * mbl.max_points_y)));
+      SERIAL_PROTOCOLLNPAIR(" of ",(mbl.max_points_x * mbl.max_points_y));
     }
 
     report_current_position();
@@ -7755,6 +7830,76 @@ inline void gcode_M542() {//post Stop
 	SYNC_PLAN_POSITION_KINEMATIC();
 }
 
+inline void gcode_G120()
+{
+  SERIAL_ECHOLN("GCODE G120");
+  if (!parser.seen('S')) {
+    SERIAL_ECHOLNPGM("G120 without S parameter, omiting");
+    return;
+  }
+  
+  float targetTemperature = parser.floatval('S');
+
+  // The following three lines allow the printer to turn on the fan and delay the movement for 15s in the case of D2
+  // If these lines are not executed, the fan is not turned on and the delay starts anyway
+  // This is due to the fact that the fan is powered by the software and the firmware runs the next line, which corresponds to the delay (safe_delay(15000)), before the fan turns on
+  active_extruder = 0;
+  fanSpeeds[0] = 255U;
+  current_position[X_AXIS] = -53;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+  /* END */
+
+  // First delay (before movements)
+  if(parser.seen('M')){
+    safe_delay(parser.floatval('M')*1000.0);
+  }
+
+  // Second delay (between movements) 
+  float secondDelay;
+  if(parser.seen('N'))
+    secondDelay = parser.floatval('N')*1000.0;
+  else
+    return;
+
+  // First position when cleaning (left position)
+  float firstPos;
+  if(parser.seen('F') && parser.seen('I'))
+    firstPos = (parser.floatval('I')>0 ? 1.0 : -1.0)*parser.floatval('F');
+  else
+    return;
+
+  // Second position when cleaning (right position)
+  float secondPos;
+  if(parser.seen('P') && parser.seen('J'))
+    secondPos = (parser.floatval('J')>0 ? 1.0 : -1.0)*parser.floatval('P');
+  else
+    return;
+
+  // Movements to clean until current temperature is lower than target temperature
+  while (thermalManager.degHotend(target_extruder) > targetTemperature) {
+
+    // First position (left)
+    current_position[X_AXIS] = firstPos;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+
+    // Wait
+    safe_delay(secondDelay);
+
+    // Second position (right)
+    current_position[X_AXIS] = secondPos;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+
+    // Wait
+    safe_delay(secondDelay);
+  }
+  
+  fanSpeeds[0] = 0U;
+  SERIAL_ECHOLNPGM("no moves");
+}
+
 inline void gcode_G238() { //Rise
 	if(current_position[Z_AXIS] < -2.0 ) return;
 	current_position[Z_AXIS]-= 0.05;
@@ -8891,28 +9036,43 @@ inline void gcode_G292(){//BCN3D Mesh Bed leveling piezo
 }
 
 inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
+  //Disable leveling just in case its active (this will prevent a crush during this process)
+  set_bed_leveling_enabled(false);
 
 	SYNC_PLAN_POSITION_KINEMATIC();
 
-  const float start_x = x_probe_left_extr[1];
-  const float shift_x = (xBedSize-start_x*2)/2; 
-  
-  const float start_y = y_probe_left_extr[1];
-  const float shift_y = (yBedSize-start_y*2)/2; 
+  float x_probe_mesh_points[mbl.max_points_x];
+  float y_probe_mesh_points[mbl.max_points_y];
 
-  const float x_probe_mesh_points[3] = {start_x, start_x + shift_x, start_x + shift_x*2};
-  const float y_probe_mesh_points[3] = {start_y, start_y + shift_y, start_y + shift_y*2};
+  const float shiftX = (xBedSize-MESH_INSET*2.0f)/(mbl.max_points_x-1);
+  const float shiftY = (yBedSize-MESH_INSET*2.0f)/(mbl.max_points_y-1);
+  const int8_t speedBetweenProbes = 100; // 100mm/s which are 6000mm/min
+
+  for (uint8_t i = 0; i < mbl.max_points_x; i++) {
+    x_probe_mesh_points[i] = MESH_INSET + shiftX*i;
+  }
+
+  for (uint8_t i = 0; i < mbl.max_points_y; i++) {
+    y_probe_mesh_points[i] = MESH_INSET + shiftY*i;
+  }
 
 	SERIAL_PROTOCOLPGM("Zvalue after home: ");
 	SERIAL_PROTOCOLLN(current_position[Z_AXIS]);
-  float mesh_z_points[3][3];
 
-  for (int x = 0; x < 3; x++) {
-    for (int y = 0; y < 3; y++) {
-      
+  float mesh_z_points[mbl.max_points_x][mbl.max_points_y];
+  uint8_t y_aux = 0;
+
+  for (uint8_t x = 0; x < mbl.max_points_x; x++) {
+    for (uint8_t y = 0; y < mbl.max_points_y; y++) {
+      y_aux = y;
+      if (x % 2 != 0) { // Odd raws
+        y_aux = (mbl.max_points_y-1)-y;
+      }
+
       G293_move = true;
       setup_for_endstop_or_probe_move();
-      mesh_z_points[x][y] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y], PROBE_PT_RAISE, 3, true, 2000);
+      mesh_z_points[x][y_aux] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y_aux], PROBE_PT_RAISE, 3, true, 1000, false);
+      mbl.z_values[x][y] = mesh_z_points[x][y_aux];
       clean_up_after_endstop_or_probe_move();
       G293_move = false;
 
@@ -8927,7 +9087,7 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
 	      tool_change(0);
         return;
       }
-      if (mesh_z_points[x][y] < -2 || mesh_z_points[x][y] > 2) {
+      if (mesh_z_points[x][y_aux] < -2 || mesh_z_points[x][y_aux] > 2) {
         SERIAL_ECHOLN("meshCalibration: offsetTooBig"); 
 	      planner.synchronize();
 	      home_axis_from_code(true, true, false);
@@ -8939,31 +9099,40 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
 
 	planner.synchronize();
 
-	home_axis_from_code(true, true, false);
 	tool_change(0);
 
-  SERIAL_PROTOCOLPGM("Piezo Mesh Bed Leveling p11:");
-	MYSERIAL0.print(mesh_z_points[0][0], 3);
-	SERIAL_PROTOCOLPGM(" p12:");
-	MYSERIAL0.print(mesh_z_points[1][0], 3);
-  SERIAL_PROTOCOLPGM(" p13:");
-	MYSERIAL0.print(mesh_z_points[2][0], 3);
-  SERIAL_PROTOCOLPGM(" p21:");
-	MYSERIAL0.print(mesh_z_points[0][1], 3);
-  SERIAL_PROTOCOLPGM(" p22:");
-	MYSERIAL0.print(mesh_z_points[1][1], 3);
-  SERIAL_PROTOCOLPGM(" p23:");
-  MYSERIAL0.print(mesh_z_points[2][1], 3);
-  SERIAL_PROTOCOLPGM(" p31:");
-	MYSERIAL0.print(mesh_z_points[0][2], 3);
-  SERIAL_PROTOCOLPGM(" p32:");
-	MYSERIAL0.print(mesh_z_points[1][2], 3);
-  SERIAL_PROTOCOLPGM(" p33:");
-  MYSERIAL0.print(mesh_z_points[2][2], 3);
+	home_axis_from_code(true, true, true);
+
+  SERIAL_PROTOCOLPGM("Piezo Mesh Bed Leveling");
+  SERIAL_ECHOPAIR(" p11:",mesh_z_points[0][0]);
+	SERIAL_ECHOPAIR(" p12:",mesh_z_points[1][0]);
+  SERIAL_ECHOPAIR(" p13:",mesh_z_points[2][0]);
+  SERIAL_ECHOPAIR(" p14:",mesh_z_points[3][0]);
+  SERIAL_ECHOPAIR(" p15:",mesh_z_points[4][0]);
+  SERIAL_ECHOPAIR(" p21:",mesh_z_points[0][1]);
+  SERIAL_ECHOPAIR(" p22:",mesh_z_points[1][1]);
+  SERIAL_ECHOPAIR(" p23:",mesh_z_points[2][1]);
+  SERIAL_ECHOPAIR(" p24:",mesh_z_points[3][1]);
+  SERIAL_ECHOPAIR(" p25:",mesh_z_points[4][1]);
+  SERIAL_ECHOPAIR(" p31:",mesh_z_points[0][2]);
+  SERIAL_ECHOPAIR(" p32:",mesh_z_points[1][2]);
+  SERIAL_ECHOPAIR(" p33:",mesh_z_points[2][2]);
+  SERIAL_ECHOPAIR(" p34:",mesh_z_points[3][2]);
+  SERIAL_ECHOPAIR(" p35:",mesh_z_points[4][2]);
+  SERIAL_ECHOPAIR(" p41:",mesh_z_points[0][3]);
+  SERIAL_ECHOPAIR(" p42:",mesh_z_points[1][3]);
+  SERIAL_ECHOPAIR(" p43:",mesh_z_points[2][3]);
+  SERIAL_ECHOPAIR(" p44:",mesh_z_points[3][3]);
+  SERIAL_ECHOPAIR(" p45:",mesh_z_points[4][3]);
+  SERIAL_ECHOPAIR(" p51:",mesh_z_points[2][4]);
+  SERIAL_ECHOPAIR(" p52:",mesh_z_points[1][4]);
+  SERIAL_ECHOPAIR(" p53:",mesh_z_points[2][4]);
+  SERIAL_ECHOPAIR(" p54:",mesh_z_points[3][4]);
+  SERIAL_ECHOPAIR(" p55:",mesh_z_points[4][4]);
 	SERIAL_EOL();
   
-  SERIAL_ECHOLN("meshCalibration: noError"); 
-
+  SERIAL_ECHOLN("meshCalibration: noError");
+  SERIAL_ECHOLN("no moves");
 }
 
 inline void gcode_G294(){//BCN3D Piezo Bed leveling
@@ -9092,6 +9261,18 @@ inline void gcode_M668() {
 	report_tracking_position();
 	
 	SERIAL_PROTOCOLLNPAIR("Last gcode line:", tracking_lastgcode);
+}
+
+inline void gcode_M670() { //BCN3D metal pack settings
+  if(!parser.seen('E') || !parser.seen('L') || !parser.seen('W')) {
+    SERIAL_ECHO_START();
+    SERIAL_ECHOLNPGM(" Parameter is missing");
+    return;
+  }
+  metalPackCleanEnabled = parser.boolval('E');
+  metalPackWipeTimes = (uint8_t)parser.floatval('W');
+  metalPackCleanEachXLayers = (uint8_t)parser.floatval('L');
+
 }
 
 inline void gcode_G36() { //BCN3D G36 pattern
@@ -9513,52 +9694,6 @@ inline void gcode_G40() {
   gcode_G40_classic(xPos,yPos,speed);
 }
 
-inline void gcode_G402() { //Z Calibration variance
-  
-  bool tool = false;
-  if(parser.seen('T')){
-    tool = parser.boolval('T');
-  }
-
-  uint8_t iter = 5;
-
-  if(parser.seen('I')){
-    iter = parser.intval('I');
-  }
-
-  //Printer parameter init
-  z_safe_homing_x_point = 210;
-  z_safe_homing_y_point = 100;
-  hasPiezo = true;
-  home_axis_from_code(true, true, true);
-
-  if (!tool) {
-    //Center T0
-    G40_moveL = true;
-    tool_change(0);
-  } else {
-    //Center T1
-    G40_moveL = false;
-    tool_change(1);
-  }
-
-  SERIAL_ECHOLNPAIR("Tool Selected: ", tool);
-
-  G293_move = true;
-  for (int i = 0; i < iter; i++) {
-    current_position[X_AXIS] = 210; //Position is modified by probe_pt()
-    current_position[Y_AXIS] = 100;
-
-    SERIAL_ECHOPAIR("Tool ", tool);
-    SERIAL_ECHOLNPAIR(" num: ", i);
-
-    setup_for_endstop_or_probe_move();
-    probe_pt(current_position[X_AXIS], current_position[Y_AXIS], PROBE_PT_RAISE, 3, true, 2000);
-    clean_up_after_endstop_or_probe_move();
-  }
-  G293_move = false;  
-}
-
 inline void gcode_G41() {
   //Go to prove coords.
   #ifdef BCN3D_PRINT_SIMULATION
@@ -9764,12 +9899,199 @@ inline void gcode_G41() {
   #endif
 }
 
+inline void metalPackCleaningSingleMirror() {
+  //This function cleans the corresponding nozzles
+  //when printing in single or mirror mode
+
+  //Cleaning coordinates
+  const float brushLeftPositionSingle = -43;
+  const float brushLeftPositionMirror = -51.5;
+  const float brushRightPositionCommon = -23;
+  const float brushLeftPositionDual = 443;
+  const float brushRightPositionDual = 463;
+
+  //Select wipe coordinates 
+  float brushLPAux;
+  float brushRPAux;
+  //Wipe coordinates for T0
+  if (active_extruder == 0) { 
+    if (motorMode == motordriver_mode::motordefault) {
+      brushLPAux = brushLeftPositionSingle;
+    } else { //in mirror mode
+      brushLPAux = brushLeftPositionMirror;
+    }
+    brushRPAux = brushRightPositionCommon;
+  //Wipe coordinates for T1 (Epsilon, Sigma Legacy are others)
+  } else {          
+    brushLPAux = brushLeftPositionDual;
+    brushRPAux = brushRightPositionDual;
+  }
+  const float brushLeftPosition = brushLPAux;
+  const float brushRightPosition = brushRPAux;
+
+  //Save current position of T0
+  const float t0XPositionSave = current_position[X_AXIS];
+
+  //Lower platform & retract before wiping
+  current_position[E_AXIS] -= 5;
+  current_position[Z_AXIS] += 1;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  //Move T0 to left brush left position
+  current_position[X_AXIS] = brushLeftPosition;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  //5 wipes on the metal brush
+  for (uint8_t i = 0; i < metalPackWipeTimes; i++) {
+    current_position[X_AXIS] = brushLeftPosition;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+    current_position[X_AXIS] = brushRightPosition;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+  }
+
+  //Return T0 to t0XPositionSave coordinate
+  current_position[X_AXIS] = t0XPositionSave;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  //Rise platform & purge after wiping
+  current_position[E_AXIS] += 5;
+  current_position[Z_AXIS] -= 1;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+}
+
+inline void metalPackCleaningDupli() {
+  //This function cleans both nozzles with the metal brush
+  //when printing in dupli mode
+
+  //Save current position of T0
+  const float t0XPositionSave = current_position[X_AXIS];
+  //Other values
+  const float epsilonDefaultXOffset = 469.5; //Epsilon = 469.5 / Sigma legacy = 256.6
+  const float brushDistanceToXEndstop = 22; //Change this number to move the initial coordinate of the wiping of the right extruder
+  const float leftExtruderBrushLeftPosition = -43;
+  const float leftExtruderBrushRightPosition = -23;
+
+  //Lower platform & retract before wiping
+  current_position[E_AXIS] -= 5;
+  current_position[Z_AXIS] += 1;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+  SERIAL_ECHOLNPAIR("position 1 ", current_position[X_AXIS]);
+  SERIAL_ECHOLNPAIR("inactive_extruder_x_pos ", inactive_extruder_x_pos);
+
+  motorMode = motordriver_mode::motordefault;
+
+  //Move T0 to left brush left position
+  current_position[X_AXIS] = leftExtruderBrushLeftPosition;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  //Move T1 to right brush left position
+  planner.buffer_line(current_position[X_AXIS] + ((epsilonDefaultXOffset-brushDistanceToXEndstop)-(current_position[X_AXIS]+duplicate_extruder_x_offset+(t0XPositionSave-current_position[X_AXIS]))), 
+  current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_CART],
+  planner.max_feedrate_mm_s[X_AXIS], 1);
+  planner.synchronize();
+
+  //Remind T0 the position it must have (if not position will mess up)
+  planner.set_position_mm(X_AXIS, leftExtruderBrushLeftPosition);
+  planner.synchronize();
+
+  motorMode = motordriver_mode::motorduplication;
+
+  //5 wipes on the metal brush
+  for (uint8_t i = 0; i < metalPackWipeTimes; i++) {
+    current_position[X_AXIS] = leftExtruderBrushLeftPosition;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+    current_position[X_AXIS] = leftExtruderBrushRightPosition;
+    planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+    planner.synchronize();
+  }
+
+  motorMode = motordriver_mode::motordefault;
+
+  //Return T0 to t0XPositionSave coordinate
+  current_position[X_AXIS] = t0XPositionSave;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+  //Move T1 to printing position
+  planner.buffer_line(current_position[X_AXIS] + ((current_position[X_AXIS]+duplicate_extruder_x_offset)-(epsilonDefaultXOffset-brushDistanceToXEndstop+abs(leftExtruderBrushLeftPosition)+leftExtruderBrushRightPosition)), //+abs(leftExtruderBrushLeftPosition)+leftExtruderBrushRightPosition) because after brushing, it ends up this distance compared to the starting position
+  current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_CART],
+  planner.max_feedrate_mm_s[X_AXIS], 1);
+  planner.synchronize();
+
+  motorMode = motordriver_mode::motorduplication;
+
+  //Remind T0 the position it must have (if not position will mess up)
+  planner.set_position_mm(X_AXIS, t0XPositionSave);
+  planner.synchronize();
+
+  //Rise platform & purge after wiping
+  current_position[E_AXIS] += 5;
+  current_position[Z_AXIS] -= 1;
+  planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
+  planner.synchronize();
+
+}
 
 inline void gcode_G715() {
+
 	SERIAL_PROTOCOLLNPGM("New layer");
 	if(onFirstLayerExec) { 
 		onFirstLayerExec = false;
-	}
+    return;
+	} 
+
+  //Metal pack enabled, setted by gcode_M670()
+  if(!metalPackCleanEnabled) return;
+
+  //'S1': printing with metal 
+  //'S0': any other material
+  if(parser.seen('S')){
+    if (!parser.boolval('S')) return;
+    //The below routine is needed when printing with metal
+  }
+
+  planner.synchronize();
+
+  //Layer cleaning control:
+  layerCount ++;
+  //Dont clean on the first layer
+  if (layerCount <= 1) return;
+  //To see if we want to clean in this layer, we use integer division
+  //to search for the multiple layer
+  if (layerCount % metalPackCleanEachXLayers != 0) return;
+
+  switch (motorMode)
+  {
+  case motordriver_mode::motordefault:
+  case motordriver_mode::motormirror:
+    metalPackCleaningSingleMirror();
+    break;
+
+  case motordriver_mode::motorduplication:
+    metalPackCleaningDupli();
+    break;
+
+  default:
+    break;
+  }
+
+}
+
+inline void gcode_M533() {
+  if (parser.seen('E')) {
+    moveAxisManuallyEnabled = parser.boolval('E');
+    SERIAL_ECHOLNPAIR("Independent Homing X axis: ", moveAxisManuallyEnabled);
+  }
 }
 
 inline void gcode_M535() {
@@ -9834,6 +10156,10 @@ inline void gcode_M545() { // End print
   // Reset the gcode line counter
   SERIAL_PROTOCOLLN("End print");
   gcode_LastN = 0;
+  if (skip_next_home) {
+    skip_next_home = false;
+    home_axis_from_code(true, true, false);
+  }
 }
 #endif  //BCN3D Mod
 
@@ -13299,6 +13625,20 @@ inline void gcode_M226() {
 
 #ifdef BCN3D_MOD
   /*
+	* M278: Reconfigures the pinout of the mainboard for the new electronics (Peripherals board)
+	*/
+  inline void gcode_M278() {
+    frs_monitor.setup();
+    
+	  if (parser.seen('P')) {
+      hasNewElectronics = parser.boolval('P');
+      door_monitor.updatePin(hasNewElectronics);
+      door_monitor.setup();
+    }
+    
+    frsAndDoorSeted = true;
+  }
+  /*
 	* M279: Inverts the logic of the Z endstop pins if the machine has piezo
 	*/
    inline void gcode_M279() {
@@ -13575,12 +13915,30 @@ inline void gcode_M226() {
      SERIAL_ECHOLNPAIR("Z1 piezo offset sense updated: ", offset1);
    }
 
-     /*
+  /*
+	* M294: Returns a message in order to know if G293 has finished.
+	*/
+  inline void gcode_M294() {
+    skip_next_home = true;
+    SERIAL_PROTOCOLLNPGM("G293 executed");
+  }
+
+  /*
 	* M295: Set mesh dim
 	*/
-   inline void gcode_M295() {
+  inline void gcode_M295() {
+    if (parser.seen('X') && parser.seen('Y')) {
+      
+      int8_t xSize = parser.intval('X');
+      int8_t ySize = parser.intval('Y');
 
-   }
+      mesh_bed_leveling::update_mesh_dimension(xSize, ySize);
+      mesh_bed_leveling::update_mesh_bed_leveling(xBedSize,yBedSize);
+      
+    } else {
+      SERIAL_PROTOCOLLNPGM("Missing parameters, please send a M295 X Y");
+    }
+  }
 
    /*
 	* M305: P#heater or B bed X#IDsensor
@@ -14287,8 +14645,8 @@ void quickstop_stepper() {
 
             // Find the low and high mesh values
             float lo_val = 100, hi_val = -100;
-            for (uint8_t x = GRID_MAX_POINTS_X; x--;)
-              for (uint8_t y = GRID_MAX_POINTS_Y; y--;) {
+            for (uint8_t x = mbl.max_points_x; x--;)
+              for (uint8_t y = mbl.max_points_y; y--;) {
                 const float z = Z_VALUES(x, y);
                 NOMORE(lo_val, z);
                 NOLESS(hi_val, z);
@@ -14302,8 +14660,8 @@ void quickstop_stepper() {
           if (!NEAR_ZERO(zmean)) {
             set_bed_leveling_enabled(false);
             // Subtract the mean from all values
-            for (uint8_t x = GRID_MAX_POINTS_X; x--;)
-              for (uint8_t y = GRID_MAX_POINTS_Y; y--;)
+            for (uint8_t x = mbl.max_points_x; x--;)
+              for (uint8_t y = mbl.max_points_y; y--;)
                 Z_VALUES(x, y) -= zmean;
             #if ENABLED(ABL_BILINEAR_SUBDIVISION)
               bed_level_virt_interpolate();
@@ -16006,7 +16364,7 @@ inline void invalid_extruder_error(const uint8_t e) {
         }
       }
     #endif
-
+  if (!moveAxisManuallyEnabled) {
     const float xhome = x_home_pos(active_extruder);
 	#if defined(BCN3D_MOD)
 	if ((dual_x_carriage_mode == DXC_AUTO_PARK_MODE || dual_x_carriage_mode == DXC_FULL_SIGMA_MODE)
@@ -16123,6 +16481,18 @@ inline void invalid_extruder_error(const uint8_t e) {
         DEBUG_POS("New extruder (parked)", current_position);
       }
     #endif
+  }
+  else { 
+    /* This conditional refers to when we are located on the 'MoveAxis Manually' Screen only, 
+    he rest of the cases are treated with the if-statement */
+    active_extruder = tmp_extruder;
+    set_axis_is_at_home(X_AXIS);
+
+    // New current position is the position of the activated extruder
+    current_position[X_AXIS] = inactive_extruder_x_pos;
+    // Save the inactive extruder's position (from the old current_position)
+    inactive_extruder_x_pos = destination[X_AXIS];
+  }
 
     // No extra case for HAS_ABL in DUAL_X_CARRIAGE. Does that mean they don't work together?
   }
@@ -16573,8 +16943,17 @@ void process_parsed_command() {
         case 36: gcode_G36(); break;                              // G36: BCN3D G36 implementation
         case 37: gcode_G37(); break;                              // G37: BCN3D G37 MBL pattern
         case 40: gcode_G40(); break;
-        case 401: gcode.G401(); break;
-        case 402: gcode_G402(); break; 
+        //case 401: gcode.G401(); break;//CoolCenterFinder
+        case 402: gcode.G402(); break;//RabbitXClassicY
+        //case 404: gcode.G404(); break;//RabbitX
+        case 405: break; //Octagon
+        case 407:
+            enqueue_and_echo_commands_P(PSTR("M279 P1"));
+            enqueue_and_echo_commands_P(PSTR("M283 X100 Y100"));
+            enqueue_and_echo_commands_P(PSTR("G28"));
+            enqueue_and_echo_commands_P(PSTR("G402 X211 Y291.5 I16 M2"));
+
+        break;
         case 41: gcode_G41(); break;
       #endif
 
@@ -16607,6 +16986,7 @@ void process_parsed_command() {
         case 96: gcode_G96(); break;                              // G96: Mark encoder reference point
       #endif
 	    #if defined(BCN3D_MOD)
+        case 120: gcode_G120(); break;							              // G120: BCN3D clean left nozzle in silicon cloth
         case 238: gcode_G238(); break;							              // G238: BCN3D Rise Z
         case 239: gcode_G239(); break;							              // G238: BCN3D Fall Z
         case 240: gcode_G240(); break;                            // G240: BCN3D Calib Z
@@ -16848,6 +17228,7 @@ void process_parsed_command() {
       #endif
 
       #ifdef BCN3D_MOD
+        case 278: gcode_M278(); break;                            // M278: Reconfigure Mainboard to Peripherals board
         case 279: gcode_M279(); break;                            // M279: Z Endstop pin inversion
         case 281: gcode_M281(); break;                            // M281: Set Axis Maximum Travel
         case 282: gcode_M282(); break;                            // M282: Set bed size
@@ -16867,7 +17248,8 @@ void process_parsed_command() {
         case 291: gcode_M291(); break;                            // M291: Set Piezo Sense Offset X
         case 292: gcode_M292(); break;                            // M292: Set Piezo Sense Offset Y
         case 293: gcode_M293(); break;                            // M293: Set Piezo Sense Offset Z
-        case 295: gcode_M295(); break;                            // M295: Set Mesh Dim
+        case 294: gcode_M294(); break;                            // M294: Message to know G293 finished
+        case 295: gcode_M295(); break;                            // M295: Set Mesh dimension in X Y
       #endif
 
       #if HAS_BUZZER
@@ -16954,6 +17336,7 @@ void process_parsed_command() {
 
 	  
       #ifdef BCN3D_MOD
+        case 533: gcode_M533(); break;							  // M533: Moxe Axis Manually 
         case 535: gcode_M535(); break;							  // M535: Set Led State
         case 536: gcode_M536(); break;							  // M536: Report FRS and Door State
         case 537: gcode_M537(); break;							  // M537: Set led level
@@ -16986,6 +17369,10 @@ void process_parsed_command() {
 
 	  #if defined(BCN3D_MOD)
 		case 668: gcode_M668(); break;
+	  #endif
+
+    #ifdef BCN3D_MOD
+		  case 670: gcode_M670(); break;                              // M670: Metal Pack cleaning routine settings
 	  #endif
 
       #if ENABLED(FILAMENT_LOAD_UNLOAD_GCODES)
@@ -18118,7 +18505,7 @@ void set_current_from_steppers_for_axis(const AxisEnum axis) {
    * Unpark the carriage, if needed
    */
   inline bool dual_x_carriage_unpark() {
-    if (active_extruder_parked)
+    if (active_extruder_parked){
       switch (dual_x_carriage_mode) {
 
         case DXC_FULL_CONTROL_MODE: break;
@@ -18217,18 +18604,17 @@ void set_current_from_steppers_for_axis(const AxisEnum axis) {
 		break;
 		case DXC_DUPLICATION_MODE_R:
 		{
-			if (abs(hotend_offset[Z_AXIS][1]) <= RAFT_Z_THRESHOLD){
-
-				dual_mode_duplication_extruder_parked(false);
+      if (abs(hotend_offset[Z_AXIS][1]) <= RAFT_Z_THRESHOLD){
+      	dual_mode_duplication_extruder_parked(false);
 
 			}else{
-				// 2 possible situations
+      	// 2 possible situations
 				if(hotend_offset[Z_AXIS][1] < 0){ // enable first tool 0, because is further(to the bed) than tool 1
-					if(((raft_z_init*(raft_line_counter-1)) >= abs(hotend_offset[Z_AXIS][1])-RAFT_Z_THRESHOLD) && Flag_raft_last_line){
+      		if(((raft_z_init*(raft_line_counter-1)) >= abs(hotend_offset[Z_AXIS][1])-RAFT_Z_THRESHOLD) && Flag_raft_last_line){
 						if(!Flag_Raft_Dual_Mode_On){
-							dual_mode_duplication_extruder_parked(false);
+      				dual_mode_duplication_extruder_parked(false);
 						}else{
-							planner.flow_percentage[active_extruder] = 100;
+      				planner.flow_percentage[active_extruder] = 100;
 							planner.refresh_e_factor(active_extruder);
 							COPY(fanSpeeds,fanSpeeds_raft);
 							current_position[E_AXIS]-=retract_printer_factor;
@@ -18248,54 +18634,60 @@ void set_current_from_steppers_for_axis(const AxisEnum axis) {
 							current_position[E_AXIS] = -(retract_printer_factor);
 							planner.set_e_position_mm(current_position[E_AXIS]);
 						}
-					}else{
-						if(!Flag_Raft_Dual_Mode_On){
-							Flag_Raft_Dual_Mode_On = true;
+      		}else{
+      			if(!Flag_Raft_Dual_Mode_On){
+      				Flag_Raft_Dual_Mode_On = true;
 							COPY(fanSpeeds_raft,fanSpeeds);
 						}
-						dual_mode_z_adjust_raft();
+      			dual_mode_z_adjust_raft();
 					}
 
 				}else{			// enable first tool 1, because is further(to the bed) than tool 0
 					if(((raft_z_init*(raft_line_counter-1)) >= abs(hotend_offset[Z_AXIS][1])-RAFT_Z_THRESHOLD) && Flag_raft_last_line){
 						if(!Flag_Raft_Dual_Mode_On){
-							dual_mode_duplication_extruder_parked(false);
+      				dual_mode_duplication_extruder_parked(false);
 						}else{
-							planner.flow_percentage[active_extruder] = 100;
-							planner.refresh_e_factor(active_extruder);
-							COPY(fanSpeeds,fanSpeeds_raft);
-							current_position[E_AXIS]-=retract_printer_factor;
-							planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_AXIS], MMM_TO_MMS(RETRACT_SPEED_PRINT_TEST), active_extruder);//Retract
-							planner.synchronize();
-							current_position[Z_AXIS] = 5;
-							planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_AXIS], 15, active_extruder);	//BACK PARKING
-							planner.synchronize();
-							current_position[X_AXIS] = inactive_extruder_x_pos;
-							planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_AXIS], 200, active_extruder);	//BACK PARKING
-							planner.synchronize();
-							active_extruder = 0;
-							dual_mode_duplication_extruder_parked_purge();
-							current_position[X_AXIS] = x_home_pos(0);
-							dual_mode_duplication_extruder_parked(true);/*true*/
-							Flag_Raft_Dual_Mode_On = true;
-							current_position[E_AXIS] = -(retract_printer_factor);
-							planner.set_e_position_mm(current_position[E_AXIS]);
+      				planner.flow_percentage[active_extruder] = 100;
+      				planner.refresh_e_factor(active_extruder);
+      				COPY(fanSpeeds,fanSpeeds_raft);
+      				current_position[E_AXIS]-=retract_printer_factor;
+      				planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_AXIS], MMM_TO_MMS(RETRACT_SPEED_PRINT_TEST), active_extruder);//Retract
+      				planner.synchronize();
+      				current_position[Z_AXIS] = 5;
+      				planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_AXIS], 15, active_extruder);	//BACK PARKING
+      				planner.synchronize();
+              current_position[X_AXIS] = inactive_extruder_x_pos;
+              planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_AXIS], 200, active_extruder);	//BACK PARKING
+              planner.synchronize();
+      				active_extruder = 0;
+              dual_mode_duplication_extruder_parked_purge();//AQUÍ PAUSA
+              current_position[X_AXIS] = x_home_pos(0);
+              dual_mode_duplication_extruder_parked(true);/*true*/
+              Flag_Raft_Dual_Mode_On = true;
+              current_position[E_AXIS] = -(retract_printer_factor);
+              planner.set_e_position_mm(current_position[E_AXIS]);
 						}
 					}else{
 						if(!Flag_Raft_Dual_Mode_On){
 
 							planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS],current_position[E_AXIS], feedrate_mm_s, active_extruder);
-							planner.set_position_mm(X_AXIS, inactive_extruder_x_pos);
+						  planner.set_position_mm(X_AXIS, inactive_extruder_x_pos);
 							planner.set_position_mm(Z_AXIS, current_position[Z_AXIS] + hotend_offset[Z_AXIS][1]);
-							//planner.set_z_position_mm(current_position[Z_AXIS] + home_offset[Z_AXIS]);
 							active_extruder = 1;
 							Flag_Raft_Dual_Mode_On = true;
 							planner.synchronize();
 							dual_mode_z_adjust_raft();
-							destination[X_AXIS] = destination_X_2 + duplicate_extruder_x_offset;
+              if(!parser.seen('X')){
+                if(active_extruder){//active_extruder != 0
+                  destination[X_AXIS] = inactive_extruder_x_pos;
+                  current_position[X_AXIS] = inactive_extruder_x_pos;
+                }
+              } else {
+                destination[X_AXIS] = destination_X_2 + duplicate_extruder_x_offset;
+              }
 							COPY(fanSpeeds_raft,fanSpeeds);
 						}else{
-							dual_mode_z_adjust_raft();
+              dual_mode_z_adjust_raft();
 							destination[X_AXIS] = destination_X_2 + duplicate_extruder_x_offset;
 						}
 					}
@@ -18306,7 +18698,6 @@ void set_current_from_steppers_for_axis(const AxisEnum axis) {
 		case DXC_MIRROR_MODE_R:
 		{
 			if (abs(hotend_offset[Z_AXIS][1]) <= RAFT_Z_THRESHOLD){
-				SERIAL_PROTOCOLLNPGM("exhoo");
 				dual_mode_mirror_extruder_parked(false);
 			}else{
 				if(hotend_offset[Z_AXIS][1] < 0){ // enable first tool 0, because is further(to the bed) than tool 1
@@ -18339,7 +18730,7 @@ void set_current_from_steppers_for_axis(const AxisEnum axis) {
 							Flag_Raft_Dual_Mode_On = true;
 							COPY(fanSpeeds_raft,fanSpeeds);
 						}
-						dual_mode_z_adjust_raft();
+            dual_mode_z_adjust_raft();
 					}
 
 				}else{
@@ -18377,11 +18768,11 @@ void set_current_from_steppers_for_axis(const AxisEnum axis) {
 							active_extruder=1;
 							Flag_Raft_Dual_Mode_On = true;
 							planner.synchronize();
-							dual_mode_z_adjust_raft();
+              dual_mode_z_adjust_raft();
 							destination[X_AXIS] = inactive_extruder_x_pos - destination_X_2 + base_min_pos(X_AXIS);
 							COPY(fanSpeeds_raft,fanSpeeds);
 						}else{
-							dual_mode_z_adjust_raft();
+              dual_mode_z_adjust_raft();
 							destination[X_AXIS] = inactive_extruder_x_pos - destination_X_2 + base_min_pos(X_AXIS);
 						}
 					}
@@ -18391,6 +18782,7 @@ void set_current_from_steppers_for_axis(const AxisEnum axis) {
 		break;
 		#endif
       }
+    }
     return false;
   }
 
@@ -18399,61 +18791,69 @@ void set_current_from_steppers_for_axis(const AxisEnum axis) {
 #if ENABLED(DUAL_X_CARRIAGE)
 	#if defined(BCN3D_MOD)
 	void dual_mode_z_adjust_raft(void){
-		if((raft_z_init*raft_line_counter+RAFT_Z_THRESHOLD) >= abs(hotend_offset[Z_AXIS][1]) && !Flag_raft_last_line){
-			destination[Z_AXIS] = abs(hotend_offset[Z_AXIS][1]) - raft_z_init*(raft_line_counter-1);
+    if((raft_z_init*raft_line_counter+RAFT_Z_THRESHOLD) >= abs(hotend_offset[Z_AXIS][1]) && !Flag_raft_last_line){
+      destination[Z_AXIS] = abs(hotend_offset[Z_AXIS][1]) - raft_z_init*(raft_line_counter-1);
 			planner.flow_percentage[active_extruder] = (int)(100.0f * destination[Z_AXIS]/raft_z_init);
 			planner.refresh_e_factor(active_extruder);
 			Flag_raft_last_line = true;
-			}else if(Flag_raft_last_line){
-			destination[Z_AXIS] = (abs(hotend_offset[Z_AXIS][1]) - raft_z_init*(raft_line_counter-1)) + (destination_Z_2 - raft_z_init);
-			//gestion de Z
+		}else if(Flag_raft_last_line){
+      destination[Z_AXIS] = (abs(hotend_offset[Z_AXIS][1]) - raft_z_init*(raft_line_counter-1)) + (destination_Z_2 - raft_z_init);
+			//Z axis management
 		}
 
 	}
 	void dual_mode_duplication_extruder_parked(bool skip){
-
-		// move duplicate extruder into correct duplication position.
+    // move duplicate extruder into correct duplication position.
 
 		planner.set_position_mm(inactive_extruder_x_pos, current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_CART]);
-		if (!planner.buffer_line(current_position[X_AXIS] + duplicate_extruder_x_offset,
-		current_position[Y_AXIS], current_position[Z_AXIS], current_position[E_CART],
-		planner.max_feedrate_mm_s[X_AXIS], 1)
-		) return;
-		planner.synchronize();
-		SYNC_PLAN_POSITION_KINEMATIC();
-		if(!skip){
-			if(Flag_Raft_Dual_Mode_On){
-				if(hotend_offset[Z_AXIS][1]>0.0f){
-					planner.set_position_mm(X_AXIS, current_position[X_AXIS]);
-					}else{
-					planner.set_position_mm(X_AXIS, current_position[X_AXIS]);
-					planner.set_z_position_mm(current_position[Z_AXIS] - hotend_offset[Z_AXIS][1]);
+    if (
+      !planner.buffer_line(
+          current_position[X_AXIS] + duplicate_extruder_x_offset,
+		      current_position[Y_AXIS],
+          current_position[Z_AXIS],
+          current_position[E_CART],
+		      planner.max_feedrate_mm_s[X_AXIS],
+          1
+      )
+		) {
+      return;
+    }
+    planner.synchronize();
+    SYNC_PLAN_POSITION_KINEMATIC();
+    if(!skip){
+      if(Flag_Raft_Dual_Mode_On){
+        if(hotend_offset[Z_AXIS][1]>0.0f){
+          planner.set_position_mm(X_AXIS, current_position[X_AXIS]);
+				}else{
+          planner.set_position_mm(X_AXIS, current_position[X_AXIS]);
+          planner.set_z_position_mm(current_position[Z_AXIS] - hotend_offset[Z_AXIS][1]);
 				}
 			}else{
-				if(hotend_offset[Z_AXIS][1] < 0.0){
-					if(destination[Z_AXIS] < current_position[Z_AXIS]){
-						planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS] - hotend_offset[Z_AXIS][1]/2.0, current_position[E_CART], planner.max_feedrate_mm_s[Z_AXIS], 0);
+        if(hotend_offset[Z_AXIS][1] < 0.0){
+          if(destination[Z_AXIS] < current_position[Z_AXIS]){
+            planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS] - hotend_offset[Z_AXIS][1]/2.0, current_position[E_CART], planner.max_feedrate_mm_s[Z_AXIS], 0);
 					}
-					planner.set_z_position_mm(current_position[Z_AXIS]);
+          planner.set_z_position_mm(current_position[Z_AXIS]);
 				}
 				else{
-					if(destination[Z_AXIS] < current_position[Z_AXIS]){
-						planner.set_z_position_mm(current_position[Z_AXIS] - hotend_offset[Z_AXIS][1]/2.0);
-						}else{
-						planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS] - hotend_offset[Z_AXIS][1]/2.0, current_position[E_CART], planner.max_feedrate_mm_s[Z_AXIS], 0);
-						planner.set_z_position_mm(current_position[Z_AXIS]);
+          if(destination[Z_AXIS] < current_position[Z_AXIS]){
+            planner.set_z_position_mm(current_position[Z_AXIS] - hotend_offset[Z_AXIS][1]/2.0);
+					}else{
+            planner.buffer_line(current_position[X_AXIS], current_position[Y_AXIS], current_position[Z_AXIS] - hotend_offset[Z_AXIS][1]/2.0, current_position[E_CART], planner.max_feedrate_mm_s[Z_AXIS], 0);
+            planner.set_z_position_mm(current_position[Z_AXIS]);
 					}
 				}
 			}
 		}
 		else{ /*skip == true*/
-			current_position[X_AXIS]=x_home_pos(0);
-			planner.set_position_mm(X_AXIS, current_position[X_AXIS]);
+      current_position[X_AXIS]=x_home_pos(0);
+      destination[X_AXIS] = x_home_pos(0);//*** PAY ATENTION *** 1
+      planner.set_position_mm(X_AXIS, current_position[X_AXIS]);
 		}
-		buffer_line_to_current_position();
-		planner.synchronize();
-		SYNC_PLAN_POSITION_KINEMATIC();
-		motorMode = motordriver_mode::motorduplication;
+    buffer_line_to_current_position();
+    planner.synchronize();
+    SYNC_PLAN_POSITION_KINEMATIC();
+    motorMode = motordriver_mode::motorduplication;
 		active_extruder = 0;
 		active_extruder_parked = false;
 		dual_x_carriage_mode = DXC_DUPLICATION_MODE;
@@ -18461,6 +18861,10 @@ void set_current_from_steppers_for_axis(const AxisEnum axis) {
 			update_software_endstops((AxisEnum)i);
 		}
 		SERIAL_PROTOCOLLNPGM("Dupli Mode ON");
+    //Same as Mirror Mode
+    //destination[X_AXIS] = x_home_pos(0);//*** PAY ATENTION **** 2
+    //It would be necessary uncomment this line instead of being enabled the same line before (PAY ATENTION 1),
+    //in future cases with the same error as https://bcn3d.atlassian.net/browse/ST-1704
 	}
 	void dual_mode_mirror_extruder_parked(bool skip){
 		SYNC_PLAN_POSITION_KINEMATIC();
@@ -18491,7 +18895,8 @@ void set_current_from_steppers_for_axis(const AxisEnum axis) {
 		}
 		else{ /*skip == true*/
 			current_position[X_AXIS]=x_home_pos(0);
-			planner.set_position_mm(X_AXIS, current_position[X_AXIS]);
+			destination[X_AXIS] = x_home_pos(0);//*** PAY ATENTION *** 1
+      planner.set_position_mm(X_AXIS, current_position[X_AXIS]);
 		}
 		buffer_line_to_current_position();
 		planner.synchronize();
@@ -18504,6 +18909,10 @@ void set_current_from_steppers_for_axis(const AxisEnum axis) {
 			update_software_endstops((AxisEnum)i);
 		}
 		SERIAL_PROTOCOLLNPGM("Mirror Mode ON");
+    //Same as Dupli Mode
+    //destination[X_AXIS] = x_home_pos(0);//*** PAY ATENTION **** 2
+    //It would be necessary uncomment this line instead of being enabled the same line before (PAY ATENTION 1),
+    //in future cases with the same error as https://bcn3d.atlassian.net/browse/ST-1704
 	}
 	void dual_mode_duplication_extruder_parked_purge(void){
 
@@ -19055,8 +19464,10 @@ void manage_inactivity(const bool ignore_stepper_queue/*=false*/) {
   #endif
 
   #if defined(BCN3D_MOD)
-	frs_monitor.run();
-	door_monitor.run();
+  if (frsAndDoorSeted) {
+	  frs_monitor.run();
+	  door_monitor.run();
+  }
   #endif
 
   if (commands_in_queue < BUFSIZE) get_available_commands();
@@ -19393,8 +19804,7 @@ void setup() {
     runout.setup();
   #endif
   #if defined(BCN3D_MOD)
-	frs_monitor.setup();
-	door_monitor.setup();
+
 	leds_handler.setup();
 	//chamberFanPWM.setup();
 	printerStats.reset();
