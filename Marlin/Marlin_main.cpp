@@ -2697,7 +2697,7 @@ void clean_up_after_endstop_or_probe_move() {
    *
    * @return The raw Z position where the probe was triggered
    */
-  static float run_z_probe() {
+  static float run_z_probe(const bool probe_twice) {
 
     #if ENABLED(DEBUG_LEVELING_FEATURE)
       if (DEBUGGING(LEVELING)) DEBUG_POS(">>> run_z_probe", current_position);
@@ -2708,7 +2708,9 @@ void clean_up_after_endstop_or_probe_move() {
     const float z_probe_low_point = TEST(axis_known_position, Z_AXIS) ? -zprobe_zoffset + Z_PROBE_LOW_POINT : -10.0;
 
     // Double-probing does a fast probe followed by a slow probe
-    #if MULTIPLE_PROBING == 2
+    float first_probe_z;
+
+    if (probe_twice) {
 
       // Do a first probe at the fast speed
       #if defined(BCN3D_MOD)
@@ -2725,7 +2727,7 @@ void clean_up_after_endstop_or_probe_move() {
         return NAN;
       }
 
-      float first_probe_z = current_position[Z_AXIS];
+      first_probe_z = current_position[Z_AXIS];
 
       #if ENABLED(DEBUG_LEVELING_FEATURE)
         if (DEBUGGING(LEVELING)) SERIAL_ECHOLNPAIR("1st Probe Z:", first_probe_z);
@@ -2734,19 +2736,7 @@ void clean_up_after_endstop_or_probe_move() {
       // move up to make clearance for the probe
       do_blocking_move_to_z(current_position[Z_AXIS] + Z_CLEARANCE_MULTI_PROBE, MMM_TO_MMS(Z_PROBE_SPEED_FAST));
 
-    #else
-
-      // If the nozzle is well over the travel height then
-      // move down quickly before doing the slow probe
-      float z = Z_CLEARANCE_DEPLOY_PROBE + 5.0;
-      if (zprobe_zoffset < 0) z -= zprobe_zoffset;
-
-      if (current_position[Z_AXIS] > z) {
-        // If we don't make it to the z position (i.e. the probe triggered), move up to make clearance for the probe
-        if (!do_probe_move(z, MMM_TO_MMS(Z_PROBE_SPEED_FAST)))
-          do_blocking_move_to_z(current_position[Z_AXIS] + Z_CLEARANCE_BETWEEN_PROBES, MMM_TO_MMS(Z_PROBE_SPEED_FAST));
-      }
-    #endif
+    } 
 
     #if MULTIPLE_PROBING > 2
       float probes_total = 0;
@@ -2755,7 +2745,7 @@ void clean_up_after_endstop_or_probe_move() {
 
         // move down slowly to find bed
         #if defined(BCN3D_MOD)
-        if (do_probe_move(z_probe_low_point, MMM_TO_MMS(120))) {
+        if (do_probe_move(z_probe_low_point, MMM_TO_MMS(400))) {
         #else
         if (do_probe_move(z_probe_low_point, MMM_TO_MMS(Z_PROBE_SPEED_SLOW))) {
         #endif
@@ -2790,8 +2780,13 @@ void clean_up_after_endstop_or_probe_move() {
         }
       #endif
 
+      float measured_z;
       // Return a weighted average of the fast and slow probes
-      const float measured_z = (z2 * 3.0 + first_probe_z * 2.0) * 0.2;
+      if (probe_twice) {
+        measured_z = (z2 * 3.0 + first_probe_z * 2.0) * 0.2;
+      } else {
+        measured_z = z2;
+      }
 
     #else
 
@@ -2816,7 +2811,7 @@ void clean_up_after_endstop_or_probe_move() {
    *   - Raise to the BETWEEN height
    * - Return the probed Z position
    */
-  float probe_pt(const float &rx, const float &ry, const ProbePtRaise raise_after/*=PROBE_PT_NONE*/, const uint8_t verbose_level/*=0*/, const bool probe_relative/*=true*/, const uint16_t time_delay/*=0*/) {
+  float probe_pt(const float &rx, const float &ry, const ProbePtRaise raise_after/*=PROBE_PT_NONE*/, const uint8_t verbose_level/*=0*/, const bool probe_relative/*=true*/, const uint16_t time_delay/*=0*/, const bool probe_twice/*=true*/) {
     #if ENABLED(DEBUG_LEVELING_FEATURE)
       if (DEBUGGING(LEVELING)) {
         SERIAL_ECHOPAIR(">>> probe_pt(", LOGICAL_X_POSITION(rx));
@@ -2868,7 +2863,7 @@ void clean_up_after_endstop_or_probe_move() {
 
     float measured_z = NAN;
     if (!DEPLOY_PROBE()) {
-      measured_z = run_z_probe() + zprobe_zoffset;
+      measured_z = run_z_probe(probe_twice) + zprobe_zoffset;
 
       const bool big_raise = raise_after == PROBE_PT_BIG_RAISE;
       if (big_raise || raise_after == PROBE_PT_RAISE)
@@ -7837,7 +7832,7 @@ inline void gcode_M542() {//post Stop
 
 inline void gcode_G120()
 {
-  bool isPETG_ABS_PP = false;
+  SERIAL_ECHOLN("GCODE G120");
   if (!parser.seen('S')) {
     SERIAL_ECHOLNPGM("G120 without S parameter, omiting");
     return;
@@ -7845,42 +7840,64 @@ inline void gcode_G120()
   
   float targetTemperature = parser.floatval('S');
 
-  active_extruder = 0;
-  fanSpeeds[0] = 255U;
-
-  // The following three lines allow the printer to turn on the fan and delay the movement for 15s in the case of M2
+  // The following three lines allow the printer to turn on the fan and delay the movement for 15s in the case of D2
   // If these lines are not executed, the fan is not turned on and the delay starts anyway
   // This is due to the fact that the fan is powered by the software and the firmware runs the next line, which corresponds to the delay (safe_delay(15000)), before the fan turns on
+  active_extruder = 0;
+  fanSpeeds[0] = 255U;
   current_position[X_AXIS] = -53;
   planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
   planner.synchronize();
   /* END */
 
+  // First delay (before movements)
   if(parser.seen('M')){
-    if(parser.intval('M') == 1)
-      isPETG_ABS_PP = true;
-    else if(parser.intval('M') == 2)
-      safe_delay(15000);
-  }  
+    safe_delay(parser.floatval('M')*1000.0);
+  }
 
+  // Second delay (between movements) 
+  float secondDelay;
+  if(parser.seen('N'))
+    secondDelay = parser.floatval('N')*1000.0;
+  else
+    return;
+
+  // First position when cleaning (left position)
+  float firstPos;
+  if(parser.seen('F') && parser.seen('I'))
+    firstPos = (parser.floatval('I')>0 ? 1.0 : -1.0)*parser.floatval('F');
+  else
+    return;
+
+  // Second position when cleaning (right position)
+  float secondPos;
+  if(parser.seen('P') && parser.seen('J'))
+    secondPos = (parser.floatval('J')>0 ? 1.0 : -1.0)*parser.floatval('P');
+  else
+    return;
+
+  // Movements to clean until current temperature is lower than target temperature
   while (thermalManager.degHotend(target_extruder) > targetTemperature) {
-    current_position[X_AXIS] = -30;
+
+    // First position (left)
+    current_position[X_AXIS] = firstPos;
     planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
     planner.synchronize();
 
-    if(!isPETG_ABS_PP)
-      safe_delay(2000);
+    // Wait
+    safe_delay(secondDelay);
 
-    current_position[X_AXIS] = -53.5;
+    // Second position (right)
+    current_position[X_AXIS] = secondPos;
     planner.buffer_line(current_position[X_AXIS],current_position[Y_AXIS],current_position[Z_AXIS],current_position[E_AXIS], MMM_TO_MMS(6000),active_extruder);
     planner.synchronize();
 
-    if(!isPETG_ABS_PP)
-      safe_delay(2000);
+    // Wait
+    safe_delay(secondDelay);
   }
   
   fanSpeeds[0] = 0U;
-
+  SERIAL_ECHOLNPGM("no moves");
 }
 
 inline void gcode_G238() { //Rise
@@ -9019,26 +9036,23 @@ inline void gcode_G292(){//BCN3D Mesh Bed leveling piezo
 }
 
 inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
+  //Disable leveling just in case its active (this will prevent a crush during this process)
+  set_bed_leveling_enabled(false);
+
+  //Disable leveling just in case its active (this will prevent a crush during this process)
+  set_bed_leveling_enabled(false);
 
   //Disable leveling just in case its active (this will prevent a crush during this process)
   set_bed_leveling_enabled(false);
 
 	SYNC_PLAN_POSITION_KINEMATIC();
 
-  //const float start_x = x_probe_left_extr[1];
-  //const float shift_x = (xBedSize-start_x*2)/2; 
-  
-  //const float start_y = y_probe_left_extr[1];
-  //const float shift_y = (yBedSize-start_y*2)/2; 
-
-  //const float x_probe_mesh_points[mbl.max_points_x] = {start_x, start_x + shift_x/2, start_x + shift_x, start_x + shift_x*3/2, start_x + shift_x*2};
-  //const float y_probe_mesh_points[mbl.max_points_y] = {start_y, start_y + shift_y/2, start_y + shift_y, start_y + shift_y*3/2, start_y + shift_y*2};
-
   float x_probe_mesh_points[mbl.max_points_x];
   float y_probe_mesh_points[mbl.max_points_y];
 
   const float shiftX = (xBedSize-MESH_INSET*2.0f)/(mbl.max_points_x-1);
   const float shiftY = (yBedSize-MESH_INSET*2.0f)/(mbl.max_points_y-1);
+  const int8_t speedBetweenProbes = 100; // 100mm/s which are 6000mm/min
 
   for (uint8_t i = 0; i < mbl.max_points_x; i++) {
     x_probe_mesh_points[i] = MESH_INSET + shiftX*i;
@@ -9063,7 +9077,7 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
 
       G293_move = true;
       setup_for_endstop_or_probe_move();
-      mesh_z_points[x][y_aux] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y_aux], PROBE_PT_RAISE, 3, true, 2000);
+      mesh_z_points[x][y_aux] = probe_pt(x_probe_mesh_points[x], y_probe_mesh_points[y_aux], PROBE_PT_RAISE, 3, true, 1000, false);
       mbl.z_values[x][y] = mesh_z_points[x][y_aux];
       clean_up_after_endstop_or_probe_move();
       G293_move = false;
@@ -9123,8 +9137,8 @@ inline void gcode_G293(){//BCN3D Mesh Bed leveling piezo
   SERIAL_ECHOPAIR(" p55:",mesh_z_points[4][4]);
 	SERIAL_EOL();
   
-  SERIAL_ECHOLN("meshCalibration: noError"); 
-
+  SERIAL_ECHOLN("meshCalibration: noError");
+  SERIAL_ECHOLN("no moves");
 }
 
 inline void gcode_G294(){//BCN3D Piezo Bed leveling
